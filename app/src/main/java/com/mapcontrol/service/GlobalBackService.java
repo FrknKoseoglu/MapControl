@@ -96,6 +96,7 @@ public class GlobalBackService extends AccessibilityService {
         }
         maybeScrapeYandexNav(event);
         InstallerConfirmClicker.onWindowEvent(this, event);
+        com.mapcontrol.util.SuperModeAnimationBlocker.onWindowEvent(this, event);
     }
     
     @Override

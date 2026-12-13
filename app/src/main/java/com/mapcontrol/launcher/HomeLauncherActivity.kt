@@ -1042,6 +1042,7 @@ class HomeLauncherActivity : Activity() {
             return
         }
         callWatching = true
+        ProjectionMonitor.ensure(this)
         watchKind = PhoneSource.snapshot().call.kind
         refreshDefaultHome()
         PhoneSource.start(this, callWatcher, wantsData = false)
@@ -1070,6 +1071,12 @@ class HomeLauncherActivity : Activity() {
         if (!prevIn) {
             broughtFor.clear()
             callMinimized = false
+            // Yayın kaçmış olabilir: öne getirme 700 ms sonra; o ana kadar taze projeksiyon durumu okunur.
+            ProjectionMonitor.refresh()
+        }
+        if (CallScreenPrefs.yieldToProjection(this)) {
+            android.util.Log.i(CALL_TAG, "arama: projeksiyon bağlı, Android Auto öncelikli → öne getirilmedi ($next)")
+            return
         }
         if (!PhoneUiLogic.shouldBringToFront(prev, next, isHomeForCalls(), next in broughtFor)) return
         broughtFor += next
@@ -1085,6 +1092,11 @@ class HomeLauncherActivity : Activity() {
         if (isFinishing || isDestroyed || !callWatching || !isHomeForCalls()) return
         val call = PhoneSource.snapshot().call
         if (!call.inCall) return
+        // Gecikme içinde projeksiyon durumu tazelendi: Android Auto/CarPlay bağlıysa arama onda kalır.
+        if (CallScreenPrefs.yieldToProjection(this)) {
+            android.util.Log.i(CALL_TAG, "arama: projeksiyon bağlı, Android Auto öncelikli → öne getirilmedi (${call.kind})")
+            return
+        }
         if (resumed) {
             if (!callMinimized) openCallScreen(fromUser = false)
             return

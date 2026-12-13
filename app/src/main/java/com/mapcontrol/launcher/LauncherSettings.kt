@@ -241,6 +241,18 @@ class LauncherSettings(private val activity: Activity, private val onEditHome: (
             setText(R.string.pref_call_screen_hint)
         }, fullWidth())
 
+        // Android Auto öncelikli (varsayılan açık): projeksiyon bağlıyken MapControl aramaya karışmaz ([ProjectionCallPolicy]).
+        addView(gap(activity, 12, vertical = true))
+        addView(onOffControl(R.string.pref_call_projection_priority, CallScreenPrefs.projectionPriority(activity)) { value ->
+            d.dismiss()
+            CallScreenPrefs.setProjectionPriority(activity, value)
+            ProjectionMonitor.ensure(activity)
+        }, fullWidth())
+        addView(gap(activity, 4, vertical = true))
+        addView(text(activity, LauncherTheme.LABEL_SP - 2f, LauncherTheme.TEXT_SECONDARY, maxLines = 3).apply {
+            setText(R.string.pref_call_projection_priority_hint)
+        }, fullWidth())
+
         // Telefon önceliği (varsayılan kapalı): telefonda Oynat'a basılınca araç kaynağı Bluetooth'a geçer ([PhonePriority]).
         addView(gap(activity, 12, vertical = true))
         addView(onOffControl(R.string.launcher_phone_priority, MediaPrefs.phonePriority(activity)) { value ->

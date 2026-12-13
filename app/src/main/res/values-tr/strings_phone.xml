@@ -56,4 +56,6 @@
     <string name="pref_call_screen_launcher">Launcher</string>
     <string name="pref_call_screen_oem">Fabrika</string>
     <string name="pref_call_screen_hint">Launcher: arama başlayınca ana ekran öne gelir, arama bizim ekranda sürer. Fabrika: aracın kendi arama ekranı kalır.</string>
+    <string name="pref_call_projection_priority">Aramada Android Auto öncelikli</string>
+    <string name="pref_call_projection_priority_hint">Android Auto ya da CarPlay bağlıyken MapControl aramaya karışmaz: ana ekran öne gelmez, arama sayfası kendiliğinden açılmaz, telefon önceliği Bluetooth\'a geçmez.</string>
 </resources>

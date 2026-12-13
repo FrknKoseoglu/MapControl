@@ -622,7 +622,10 @@ internal object OemAudioSource {
         // Ayar ve ses kipi kilit dışında okunur (update/readSource io'da aynı kilidi alır; ilk okuma diske gidebilir).
         // Yalnızca geçişte okunur (oturum çalarken ~500 ms'de bir durum yollar); karar yine kilit altında verilir.
         val transition = playing == true && synchronized(this) { phonePriority.isTransition(true) }
-        val enabled = transition && PhonePriorityGate.allowed(LauncherModeManager.isEnabled(context), MediaPrefs.phonePriority(context))
+        if (transition) ProjectionMonitor.ensure(context)
+        val enabled = transition && PhonePriorityGate.allowed(
+            LauncherModeManager.isEnabled(context), MediaPrefs.phonePriority(context), CallScreenPrefs.yieldToProjection(context),
+        )
         val calling = transition && inCall(context)
         var source: Int? = null
         val decision = synchronized(this) {
@@ -727,7 +730,9 @@ internal object OemAudioSource {
     private fun runInfoRetry() {
         val context = infoContext ?: return
         val now = SystemClock.elapsedRealtime()
-        val enabled = PhonePriorityGate.allowed(LauncherModeManager.isEnabled(context), MediaPrefs.phonePriority(context))
+        val enabled = PhonePriorityGate.allowed(
+            LauncherModeManager.isEnabled(context), MediaPrefs.phonePriority(context), CallScreenPrefs.yieldToProjection(context),
+        )
         val calling = inCall(context)
         var source: Int? = null
         val decision = synchronized(this) {

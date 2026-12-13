@@ -11,4 +11,15 @@ class PhonePriorityGateTest {
         assertFalse(PhonePriorityGate.allowed(launcherMode = true, prefOn = false))
         assertFalse(PhonePriorityGate.allowed(launcherMode = false, prefOn = false))
     }
+
+    @Test fun staysOffWhileYieldingToProjection() {
+        assertFalse(PhonePriorityGate.allowed(launcherMode = true, prefOn = true, yieldToProjection = true))
+        assertTrue(PhonePriorityGate.allowed(launcherMode = true, prefOn = true, yieldToProjection = false))
+    }
+
+    @Test fun yieldsOnlyWhenPrefOnAndProjectionConnected() {
+        assertTrue(ProjectionCallPolicy.yieldToProjection(prefOn = true, projectionConnected = true))
+        assertFalse(ProjectionCallPolicy.yieldToProjection(prefOn = true, projectionConnected = false))
+        assertFalse(ProjectionCallPolicy.yieldToProjection(prefOn = false, projectionConnected = true))
+    }
 }

@@ -469,4 +469,23 @@ internal object CallScreenPrefs {
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putBoolean(Profiles.key(context, KEY), on).apply()
     }
+
+    /**
+     * "Android Auto öncelikli" (varsayılan açık): projeksiyon bağlıyken arama sırasında launcher öne gelmez, arama sayfası
+     * kendiliğinden açılmaz, telefon önceliği BT geçişi yapılmaz ([ProjectionCallPolicy]).
+     */
+    private const val KEY_PROJECTION = "phone_call_projection_priority"
+
+    fun projectionPriority(context: Context): Boolean =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(Profiles.key(context, KEY_PROJECTION), true)
+
+    fun setProjectionPriority(context: Context, on: Boolean) {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putBoolean(Profiles.key(context, KEY_PROJECTION), on).apply()
+    }
+
+    /** Şu an aramada projeksiyona yol verilmeli mi (ayar + canlı bağlantı). */
+    fun yieldToProjection(context: Context): Boolean =
+        ProjectionCallPolicy.yieldToProjection(projectionPriority(context), ProjectionMonitor.connected)
 }

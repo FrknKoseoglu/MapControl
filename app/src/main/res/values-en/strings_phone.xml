@@ -56,4 +56,6 @@
     <string name="pref_call_screen_launcher">Launcher</string>
     <string name="pref_call_screen_oem">Factory</string>
     <string name="pref_call_screen_hint">Launcher: when a call starts the home screen comes to the front and the call continues on our screen. Factory: the car\'s own call screen stays.</string>
+    <string name="pref_call_projection_priority">Android Auto priority in calls</string>
+    <string name="pref_call_projection_priority_hint">While Android Auto or CarPlay is connected, MapControl stays out of calls: the home screen does not come to the front, the call page does not open by itself and phone priority does not switch to Bluetooth.</string>
 </resources>

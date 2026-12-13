@@ -5,5 +5,10 @@ package com.mapcontrol.launcher
  * Launcher modunu hiç açmamış kullanıcıda ses kaynağı kendiliğinden değişmez.
  */
 internal object PhonePriorityGate {
-    fun allowed(launcherMode: Boolean, prefOn: Boolean): Boolean = launcherMode && prefOn
+    /**
+     * [yieldToProjection]: Android Auto/CarPlay bağlı ve "Android Auto öncelikli" açık. O zaman medya ve arama sesi
+     * projeksiyonundur; BT müzik odağı / MUSIC_PLAY göndermek arama sesini ve mikrofonu bozabilir.
+     */
+    fun allowed(launcherMode: Boolean, prefOn: Boolean, yieldToProjection: Boolean = false): Boolean =
+        launcherMode && prefOn && !yieldToProjection
 }

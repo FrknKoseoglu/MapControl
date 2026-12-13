@@ -18,7 +18,9 @@ import com.desaysv.ivi.extra.project.carinfo.CarSettingID;
 import com.desaysv.ivi.extra.project.carinfo.ReadOnlyID;
 import com.desaysv.ivi.extra.project.carinfo.proxy.CarInfoProxy;
 import com.desaysv.ivi.vdb.event.id.carinfo.VDEventCarInfo;
+import com.mapcontrol.service.GlobalBackService;
 import com.mapcontrol.ui.theme.UiStyles;
+import com.mapcontrol.util.SuperModeAnimationBlocker;
 
 public class AssistTabBuilder {
     public interface AssistCallback {
@@ -103,7 +105,9 @@ public class AssistTabBuilder {
                 {R.string.assist_card_fcw, R.drawable.ic_mdi_car_brake_alert, 2, -1, "fcwSetting", "FCW"},
                 {R.string.assist_card_aeb, R.drawable.ic_mdi_car_brake_abs, 2, -1, "aebSetting", "AEB"},
                 {R.string.assist_card_cpd, R.drawable.ic_mdi_car_seat, 2, -1, "cpdSetting", "CPD"},
-                {R.string.assist_card_child_lock, R.drawable.ic_vehicle_lock, 1, -1, "childLockSetting", "Çocuk Kilidi"}
+                {R.string.assist_card_child_lock, R.drawable.ic_vehicle_lock, 1, -1, "childLockSetting", "Çocuk Kilidi"},
+                {R.string.assist_card_super_mode_anim, R.drawable.ic_mdi_speedometer, SuperModeAnimationBlocker.PREF_ON, -1,
+                        SuperModeAnimationBlocker.PREF_KEY, "Super Mode animasyonu"}
         };
 
         int[] savedValues = {
@@ -114,7 +118,8 @@ public class AssistTabBuilder {
                 prefs.getInt("fcwSetting", -1),
                 prefs.getInt("aebSetting", -1),
                 prefs.getInt("cpdSetting", -1),
-                prefs.getInt("childLockSetting", prefs.getBoolean("childWindowLockAutoEnable", false) ? 1 : -1)
+                prefs.getInt("childLockSetting", prefs.getBoolean("childWindowLockAutoEnable", false) ? 1 : -1),
+                prefs.getInt(SuperModeAnimationBlocker.PREF_KEY, -1)
         };
 
         final LinearLayout[] cardContainers = new LinearLayout[assistCards.length];
@@ -239,6 +244,27 @@ public class AssistTabBuilder {
                     return;
                 }
 
+                if (settingKey.equals(SuperModeAnimationBlocker.PREF_KEY)) {
+                    // Araca hiçbir değer gönderilmez; yalnız erişilebilirlik hizmetinin okuduğu tercih.
+                    prefs.edit().putInt(settingKey, newValue).apply();
+                    callback.onSettingChanged(settingKey, newValue);
+                    savedValues[cardIndex] = newValue;
+                    callback.log(logPrefix + (newActive ? ": otomatik kapatma açık" : ": OEM varsayılanı"));
+                    isActiveRef[0] = newActive;
+                    updateCardUI(cardIndex, newActive, settingKey, cardContainers, iconViews, titleViews, statusViews, onChips, density);
+                    if (newActive && !GlobalBackService.isRegisteredInSystemAccessibilitySettings(context)) {
+                        android.widget.Toast.makeText(context, R.string.assist_super_mode_accessibility,
+                                android.widget.Toast.LENGTH_LONG).show();
+                        try {
+                            context.startActivity(new android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+                        } catch (RuntimeException unavailable) {
+                            callback.log(context.getString(R.string.assist_super_mode_accessibility));
+                        }
+                    }
+                    return;
+                }
+
                 prefs.edit().putInt(settingKey, newValue).apply();
                 callback.onSettingChanged(settingKey, newValue);
                 savedValues[cardIndex] = newValue;
@@ -307,6 +333,7 @@ public class AssistTabBuilder {
             case "aebSetting": return context.getString(R.string.assist_status_aeb);
             case "cpdSetting": return context.getString(R.string.assist_status_cpd);
             case "childLockSetting": return context.getString(R.string.assist_status_child_lock);
+            case SuperModeAnimationBlocker.PREF_KEY: return context.getString(R.string.assist_status_super_mode_anim);
             default: return context.getString(R.string.assist_status_active);
         }
     }

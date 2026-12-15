@@ -29,4 +29,16 @@ public class CameraClientsTest {
         assertFalse(second.clearPreview);
         assertFalse(second.clearAux);
     }
+
+    @Test
+    public void auxSlotsAreTrackedSeparately() {
+        CameraClients c = new CameraClients();
+        c.onAuxSet(0);
+        c.onAuxSet(1);
+        c.onAuxCleared(0);
+        assertTrue(c.onClientDied().clearAux);
+        c.onAuxSet(1);
+        c.onAuxCleared(1);
+        assertFalse(c.onClientDied().clearAux);
+    }
 }

@@ -101,7 +101,7 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
                 "    float rr = th / uMir2.z;\n" +
                 "    uv = vec2(uMir1.z + dir.x * rr * uMir2.x, uMir1.w + dir.y * rr * uMir2.y);\n" +
                 "    if (th > uMir2.z) uv = vec2(-1.0, -1.0);\n" +
-                "  } else if (uDewarp > 0.001) {\n
+                "  } else if (uDewarp > 0.001) {\n" +
                 "    vec2 p = uv * 2.0 - 1.0;\n" +
                 "    p.x *= uAspect;\n" +
                 "    float r = length(p);\n" +
@@ -230,24 +230,43 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
     /** Olu motor thread'i en fazla bu kadar kez onizleme acikken yeniden baslatilir. */
     private int failRestarts;
     /**
-     * Ikinci cikis (gosterge sinyal kamerasi, {@link TurnCamera}): tek kamera, onizlemeden bagimsiz.
-     * auxCam -1 ise kapali.
+     * Yardimci cikislar (gosterge sinyal kamerasi, {@link TurnCamera}): her biri tek kamera, onizlemeden bagimsiz.
+     * Yuva 0 yan kamera karti, yuva 1 arka kamera penceresi. cam -1 ise kapali. Alanlarin bir kismi lock ile,
+     * EGL alanlari yalnizca motor thread'inde kullanilir.
      */
-    private Surface auxSurface;
-    private int auxW = 1;
-    private int auxH = 1;
-    private int auxCam = -1;
-    /** Ikinci cikista balikgozu duzeltmesi (0 = ham, 1 = tam); 0'dan buyukse kamera tam cozunurlukte kopyalanir. */
-    private float auxDewarp;
-    /** Ayna gorunumu ({@link MirrorView#pack}); null ise auxDewarp. */
-    private float[] auxView;
-    private boolean auxChanged;
-    /** auxCam'de son cizimden beri yeni kare var. */
-    private boolean auxDirty;
-    private CountDownLatch auxReleased;
-    /** clearAuxOutput EGL birakilana kadar bekleyen cagrilari tutar; ana thread beklemez. */
-    private boolean auxReleasePending;
-    private final ArrayList<Runnable> auxReleaseCallbacks = new ArrayList<>();
+    public static final int AUX_SLOTS = 2;
+
+    private static final class Aux {
+        // lock ile korunur
+        Surface surface;
+        int w = 1;
+        int h = 1;
+        int cam = -1;
+        /** Balikgozu duzeltmesi (0 = ham, 1 = tam); 0'dan buyukse kamera tam cozunurlukte kopyalanir. */
+        float dewarp;
+        /** Ayna / duz gorunum ({@link MirrorView#pack}); null ise dewarp. */
+        float[] view;
+        boolean changed;
+        /** cam'de son cizimden beri yeni kare var. */
+        boolean dirty;
+        CountDownLatch released;
+        /** clearAuxOutput EGL birakilana kadar bekleyen cagrilari tutar; ana thread beklemez. */
+        boolean releasePending;
+        final ArrayList<Runnable> releaseCallbacks = new ArrayList<>();
+        // motor thread'i
+        EGLSurface egl = EGL14.EGL_NO_SURFACE;
+        Surface eglOwner;
+        int viewW = 1;
+        int viewH = 1;
+        int drawCam = -1;
+        long retryAtMs;
+
+        boolean active() {
+            return surface != null && cam >= 0;
+        }
+    }
+
+    private final Aux[] aux = {new Aux(), new Aux()};
     private final ExecutorService releaseWaiter = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "cam-gl-release");
         t.setDaemon(true);
@@ -264,12 +283,6 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
     private Surface previewEglOwner;
     private int viewW = 1;
     private int viewH = 1;
-    private EGLSurface auxEgl = EGL14.EGL_NO_SURFACE;
-    private Surface auxEglOwner;
-    private int auxViewW = 1;
-    private int auxViewH = 1;
-    private int auxDrawCam = -1;
-    private long auxRetryAtMs;
     /** Onizlemede en son cizilen buyuk kamera (-1 = izgara, -2 = henuz cizilmedi). */
     private int drawnBig = -2;
     /** Kaybolan onizleme yuzeyi icin sonraki yeniden deneme zamani (uptimeMillis). */
@@ -395,94 +408,101 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
     }
 
     /**
-     * Ikinci cikis: [cam] kamerasini [surface]'e tam alan cizer (onizleme ve kayittan bagimsiz). Ayni yuzeyle
-     * yalnizca kamera degisebilir. Kapatmak icin {@link #clearAuxOutput}.
+     * Yardimci cikis (yuva 0): [cam] kamerasini [surface]'e tam alan cizer (onizleme ve kayittan bagimsiz). Ayni
+     * yuzeyle yalnizca kamera degisebilir. Kapatmak icin {@link #clearAuxOutput}.
      */
     public void setAuxOutput(Surface surface, int width, int height, int cam, float dewarp) {
-        setAuxOutput(surface, width, height, cam, dewarp, null);
+        setAuxOutput(0, surface, width, height, cam, dewarp, null);
     }
 
-    /** view: {@link MirrorView#pack} verilirse aux cikisi ayna gorunumuyle cizilir (dewarp yok sayilir). */
-    public void setAuxOutput(Surface surface, int width, int height, int cam, float dewarp, float[] view) {
+    /** view: {@link MirrorView#pack} verilirse cikis o gorunumle cizilir (dewarp yok sayilir). */
+    public void setAuxOutput(int slot, Surface surface, int width, int height, int cam, float dewarp, float[] view) {
+        if (slot < 0 || slot >= AUX_SLOTS) return;
         if (surface == null || cam < 0 || cam >= CAM_COUNT) {
-            clearAuxOutput();
+            clearAuxOutput(slot, null);
             return;
         }
         synchronized (lock) {
-            if (surface != auxSurface || width != auxW || height != auxH) auxChanged = true;
-            auxSurface = surface;
-            auxW = Math.max(1, width);
-            auxH = Math.max(1, height);
-            auxCam = cam;
-            auxDewarp = Math.max(0f, Math.min(1f, dewarp));
-            auxView = view != null && view.length >= MirrorView.PACK_SIZE ? view.clone() : null;
-            auxDirty = true;
+            Aux a = aux[slot];
+            if (surface != a.surface || width != a.w || height != a.h) a.changed = true;
+            a.surface = surface;
+            a.w = Math.max(1, width);
+            a.h = Math.max(1, height);
+            a.cam = cam;
+            a.dewarp = Math.max(0f, Math.min(1f, dewarp));
+            a.view = view != null && view.length >= MirrorView.PACK_SIZE ? view.clone() : null;
+            a.dirty = true;
             ensureThreadLocked();
             lock.notifyAll();
         }
     }
 
-    /** Ikinci cikisi kapatir. Ana thread beklemez; EGL motor thread'inde birakilir. */
+    /** Tum yardimci cikislari kapatir. Ana thread beklemez; EGL motor thread'inde birakilir. */
     public void clearAuxOutput() {
-        clearAuxOutput(null);
+        for (int i = 0; i < AUX_SLOTS; i++) clearAuxOutput(i, null);
     }
 
     /**
-     * Ikinci cikisi kapatir. [onReleased] ana thread'de, EGL yuzeyi birakildiktan sonra calisir
+     * [slot] cikisini kapatir. [onReleased] ana thread'de, EGL yuzeyi birakildiktan sonra calisir
      * (motor yoksa hemen, motor takilirsa en gec 1 sn). Cagiran thread beklemez: yuzey ancak
      * callback'ten sonra yok edilmelidir.
      */
-    public void clearAuxOutput(Runnable onReleased) {
+    public void clearAuxOutput(int slot, Runnable onReleased) {
+        if (slot < 0 || slot >= AUX_SLOTS) {
+            if (onReleased != null) mainHandler.post(onReleased);
+            return;
+        }
+        Aux a = aux[slot];
         CountDownLatch latch = null;
         boolean fireNow = false;
         synchronized (lock) {
             if (onReleased != null) {
-                auxReleaseCallbacks.add(onReleased);
+                a.releaseCallbacks.add(onReleased);
             }
-            if (auxReleasePending) {
+            if (a.releasePending) {
                 return;
             }
-            if (auxSurface == null && auxCam < 0) {
-                fireNow = !auxReleaseCallbacks.isEmpty();
+            if (a.surface == null && a.cam < 0) {
+                fireNow = !a.releaseCallbacks.isEmpty();
             } else {
-                auxSurface = null;
-                auxCam = -1;
-                auxChanged = true;
+                a.surface = null;
+                a.cam = -1;
+                a.changed = true;
                 if (thread == null) {
-                    fireNow = !auxReleaseCallbacks.isEmpty();
+                    fireNow = !a.releaseCallbacks.isEmpty();
                 } else {
-                    auxReleasePending = true;
+                    a.releasePending = true;
                     latch = new CountDownLatch(1);
-                    auxReleased = latch;
+                    a.released = latch;
                     lock.notifyAll();
                 }
             }
         }
         if (fireNow) {
-            dispatchAuxReleaseCallbacks();
+            dispatchAuxReleaseCallbacks(a);
         } else if (latch != null) {
             CountDownLatch wait = latch;
             releaseWaiter.execute(() -> {
                 await(wait, 1000);
                 synchronized (lock) {
-                    if (auxReleased == wait) {
-                        auxReleased = null;
+                    if (a.released == wait) {
+                        a.released = null;
                     }
-                    auxReleasePending = false;
+                    a.releasePending = false;
                 }
-                dispatchAuxReleaseCallbacks();
+                dispatchAuxReleaseCallbacks(a);
             });
         }
     }
 
-    private void dispatchAuxReleaseCallbacks() {
+    private void dispatchAuxReleaseCallbacks(Aux a) {
         List<Runnable> callbacks;
         synchronized (lock) {
-            if (auxReleaseCallbacks.isEmpty()) {
+            if (a.releaseCallbacks.isEmpty()) {
                 return;
             }
-            callbacks = new ArrayList<>(auxReleaseCallbacks);
-            auxReleaseCallbacks.clear();
+            callbacks = new ArrayList<>(a.releaseCallbacks);
+            a.releaseCallbacks.clear();
         }
         mainHandler.post(() -> {
             for (Runnable callback : callbacks) {
@@ -491,9 +511,12 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
         });
     }
 
-    /** lock altinda: ikinci cikis motoru ayakta tutar mi. */
+    /** lock altinda: yardimci cikislardan biri motoru ayakta tutar mi. */
     private boolean auxActiveLocked() {
-        return auxSurface != null && auxCam >= 0;
+        for (Aux a : aux) {
+            if (a.active()) return true;
+        }
+        return false;
     }
 
     /** Encoder yuzeylerine cizime baslar; false ise cagiran CPU yoluna gecmeli. */
@@ -532,12 +555,15 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
         int big = bigCam;
         boolean forPreview = big < 0 || big == cam;
         synchronized (lock) {
-            boolean forAux = cam == auxCam;
+            boolean forAux = false;
+            for (Aux a : aux) {
+                if (a.cam == cam) {
+                    a.dirty = true;
+                    forAux = true;
+                }
+            }
             if (!forPreview && !forAux) {
                 return;
-            }
-            if (forAux) {
-                auxDirty = true;
             }
             if (forPreview) {
                 if (frameDirtyMask == 0) {
@@ -614,9 +640,11 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
                     previewReleased.countDown();
                     previewReleased = null;
                 }
-                if (auxReleased != null) {
-                    auxReleased.countDown();
-                    auxReleased = null;
+                for (Aux a : aux) {
+                    if (a.released != null) {
+                        a.released.countDown();
+                        a.released = null;
+                    }
                 }
                 boolean retryAfterFailure = failed && (previewEnabled || auxActiveLocked())
                         && failRestarts < MAX_FAIL_RESTARTS;
@@ -661,28 +689,38 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
             boolean layout;
             boolean previewOn;
             boolean framesReady;
-            boolean auxChange;
-            boolean auxDue;
-            Surface auxSurf;
-            int aw;
-            int ah;
-            int acam;
-            float adw;
-            float[] aview;
-            CountDownLatch auxRel;
+            final boolean[] auxChange = new boolean[AUX_SLOTS];
+            final boolean[] auxDue = new boolean[AUX_SLOTS];
+            final Surface[] auxSurf = new Surface[AUX_SLOTS];
+            final int[] aw = new int[AUX_SLOTS];
+            final int[] ah = new int[AUX_SLOTS];
+            final int[] acam = new int[AUX_SLOTS];
+            final float[] adw = new float[AUX_SLOTS];
+            final float[][] aview = new float[AUX_SLOTS][];
+            final CountDownLatch[] auxRel = new CountDownLatch[AUX_SLOTS];
             synchronized (lock) {
                 while (true) {
                     if (previewSurfaceChanged || startRequest != null || stopRequest != null) break;
-                    if (auxChanged) break;
+                    boolean anyAuxChanged = false;
+                    for (Aux a : aux) anyAuxChanged |= a.changed;
+                    if (anyAuxChanged) break;
                     if (!previewEnabled && record == null && !auxActiveLocked()) return;
                     long now = System.nanoTime();
                     long nowMs = SystemClock.uptimeMillis();
-                    boolean auxUp = auxEgl != EGL14.EGL_NO_SURFACE;
                     // Yalnizca yeni kare (ya da setAuxOutput) uyandirir: kamera degisip karesi henuz yokken
-                    // (drawAux cizmez, auxDrawCam eski kalir) dongu bosa donmesin.
-                    if (auxActiveLocked() && auxUp && auxDirty) break;
-                    boolean auxLost = auxActiveLocked() && !auxUp && auxSurface.isValid();
-                    if (auxLost && nowMs >= auxRetryAtMs) break;
+                    // (drawAux cizmez, drawCam eski kalir) dongu bosa donmesin.
+                    boolean auxWake = false;
+                    long auxLostRetryMs = Long.MAX_VALUE;
+                    for (Aux a : aux) {
+                        boolean up = a.egl != EGL14.EGL_NO_SURFACE;
+                        if (a.active() && up && a.dirty) auxWake = true;
+                        if (a.active() && !up && a.surface.isValid()) {
+                            if (nowMs >= a.retryAtMs) auxWake = true;
+                            auxLostRetryMs = Math.min(auxLostRetryMs, a.retryAtMs);
+                        }
+                    }
+                    if (auxWake) break;
+                    boolean auxLost = auxLostRetryMs != Long.MAX_VALUE;
                     boolean recDue = record != null && now >= nextRecordNs;
                     boolean surfaceUp = previewEgl != EGL14.EGL_NO_SURFACE;
                     // Yuzey kaybolduysa (swap/makeCurrent hatasi) kalici donmasin: yeniden dene.
@@ -696,7 +734,7 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
                     if (recDue || prevDue) break;
                     long waitMs = record != null ? Math.max(1, (nextRecordNs - now) / 1_000_000L) : 500;
                     if (lost) waitMs = Math.min(waitMs, Math.max(1, surfaceRetryAtMs - nowMs));
-                    if (auxLost) waitMs = Math.min(waitMs, Math.max(1, auxRetryAtMs - nowMs));
+                    if (auxLost) waitMs = Math.min(waitMs, Math.max(1, auxLostRetryMs - nowMs));
                     if (previewEnabled && surfaceUp && frameDirtyMask != 0) {
                         // Toplama penceresi bitince eksik kamera beklenmeden cizilsin.
                         long leftNs = PREVIEW_COALESCE_NS - (now - frameDirtySinceNs);
@@ -725,28 +763,34 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
                 if (framesReady || !previewOn) {
                     frameDirtyMask = 0;
                 }
-                auxChange = auxChanged;
-                auxChanged = false;
-                auxSurf = auxActiveLocked() ? auxSurface : null;
-                aw = auxW;
-                ah = auxH;
-                acam = auxCam;
-                adw = auxDewarp;
-                aview = auxView;
-                auxDue = auxSurf != null && (auxDirty || acam != auxDrawCam || auxChange);
-                auxDirty = false;
-                auxRel = auxReleased;
-                auxReleased = null;
-            }
-            if (auxChange || (auxSurf != null && auxEgl == EGL14.EGL_NO_SURFACE && auxSurf.isValid()
-                    && SystemClock.uptimeMillis() >= auxRetryAtMs)) {
-                applyAuxSurface(auxSurf, aw, ah);
-                if (auxSurf != null && auxEgl == EGL14.EGL_NO_SURFACE) {
-                    auxRetryAtMs = SystemClock.uptimeMillis() + SURFACE_RETRY_MS;
+                for (int i = 0; i < AUX_SLOTS; i++) {
+                    Aux a = aux[i];
+                    auxChange[i] = a.changed;
+                    a.changed = false;
+                    auxSurf[i] = a.active() ? a.surface : null;
+                    aw[i] = a.w;
+                    ah[i] = a.h;
+                    acam[i] = a.cam;
+                    adw[i] = a.dewarp;
+                    aview[i] = a.view;
+                    auxDue[i] = auxSurf[i] != null && (a.dirty || acam[i] != a.drawCam || auxChange[i]);
+                    a.dirty = false;
+                    auxRel[i] = a.released;
+                    a.released = null;
                 }
-                auxDue = auxSurf != null;
             }
-            if (auxRel != null) auxRel.countDown();
+            for (int i = 0; i < AUX_SLOTS; i++) {
+                Aux a = aux[i];
+                if (auxChange[i] || (auxSurf[i] != null && a.egl == EGL14.EGL_NO_SURFACE && auxSurf[i].isValid()
+                        && SystemClock.uptimeMillis() >= a.retryAtMs)) {
+                    applyAuxSurface(a, auxSurf[i], aw[i], ah[i]);
+                    if (auxSurf[i] != null && a.egl == EGL14.EGL_NO_SURFACE) {
+                        a.retryAtMs = SystemClock.uptimeMillis() + SURFACE_RETRY_MS;
+                    }
+                    auxDue[i] = auxSurf[i] != null;
+                }
+                if (auxRel[i] != null) auxRel[i].countDown();
+            }
             surfaceRetry = previewOn && previewEgl == EGL14.EGL_NO_SURFACE && surf != null
                     && surf.isValid() && !surfaceChange
                     && SystemClock.uptimeMillis() >= surfaceRetryAtMs;
@@ -777,8 +821,13 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
             boolean drew = false;
             try {
                 // Duzeltme ortayi buyutur: yarim kopya bulaniklasir, tam kopya istenir.
-                updateDemand(previewOn, auxSurf != null ? acam : -1,
-                        adw > 0f || aview != null ? Integer.MAX_VALUE : ah);
+                int[] demandCams = new int[AUX_SLOTS];
+                int[] demandH = new int[AUX_SLOTS];
+                for (int i = 0; i < AUX_SLOTS; i++) {
+                    demandCams[i] = auxSurf[i] != null ? acam[i] : -1;
+                    demandH[i] = adw[i] > 0f || aview[i] != null ? Integer.MAX_VALUE : ah[i];
+                }
+                updateDemand(previewOn, demandCams, demandH);
                 // Dokular her turda guncellenir (sifir kopyada eski kare boylece iade edilir);
                 // onizleme ise yalnizca toplanan kareler hazir olunca cizilir.
                 updateTextures();
@@ -787,8 +836,10 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
                     drew = drawPreview();
                     if (drew) previewDraws++;
                 }
-                if (auxDue && auxEgl != EGL14.EGL_NO_SURFACE) {
-                    drew |= drawAux(acam, adw, aview);
+                for (int i = 0; i < AUX_SLOTS; i++) {
+                    if (auxDue[i] && aux[i].egl != EGL14.EGL_NO_SURFACE) {
+                        drew |= drawAux(aux[i], acam[i], adw[i], aview[i]);
+                    }
                 }
                 drawErrors = 0;
             } catch (RuntimeException e) {
@@ -825,7 +876,9 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
                 if (zeroCopy) HabNative.zcShutdown();
                 destroyRecordSurfaces();
                 if (previewEgl != EGL14.EGL_NO_SURFACE) egl.destroySurface(previewEgl);
-                if (auxEgl != EGL14.EGL_NO_SURFACE) egl.destroySurface(auxEgl);
+                for (Aux a : aux) {
+                    if (a.egl != EGL14.EGL_NO_SURFACE) egl.destroySurface(a.egl);
+                }
                 for (TextSprite s : labelSprites) s.release();
                 infoSprite.release();
                 noSignalSprite.release();
@@ -837,9 +890,11 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
         }
         previewEgl = EGL14.EGL_NO_SURFACE;
         previewEglOwner = null;
-        auxEgl = EGL14.EGL_NO_SURFACE;
-        auxEglOwner = null;
-        auxDrawCam = -1;
+        for (Aux a : aux) {
+            a.egl = EGL14.EGL_NO_SURFACE;
+            a.eglOwner = null;
+            a.drawCam = -1;
+        }
         drawnBig = -2;
         record = null;
         zeroCopy = false;
@@ -905,58 +960,58 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
         viewH = h;
     }
 
-    private void applyAuxSurface(Surface surf, int w, int h) {
-        if (auxEgl != EGL14.EGL_NO_SURFACE && surf != auxEglOwner) {
+    private void applyAuxSurface(Aux a, Surface surf, int w, int h) {
+        if (a.egl != EGL14.EGL_NO_SURFACE && surf != a.eglOwner) {
             egl.makeCurrentPbuffer();
-            egl.destroySurface(auxEgl);
-            auxEgl = EGL14.EGL_NO_SURFACE;
-            auxEglOwner = null;
+            egl.destroySurface(a.egl);
+            a.egl = EGL14.EGL_NO_SURFACE;
+            a.eglOwner = null;
         }
-        if (surf != null && surf.isValid() && auxEgl == EGL14.EGL_NO_SURFACE) {
+        if (surf != null && surf.isValid() && a.egl == EGL14.EGL_NO_SURFACE) {
             try {
-                auxEgl = egl.createWindowSurface(surf);
-                auxEglOwner = surf;
+                a.egl = egl.createWindowSurface(surf);
+                a.eglOwner = surf;
             } catch (RuntimeException e) {
-                Log.w(TAG, "ikinci cikis yuzeyi olusturulamadi", e);
+                Log.w(TAG, "yardimci cikis yuzeyi olusturulamadi", e);
             }
         }
-        auxViewW = w;
-        auxViewH = h;
-        auxDrawCam = -1;
+        a.viewW = w;
+        a.viewH = h;
+        a.drawCam = -1;
     }
 
     /**
-     * Ikinci cikis: tek kamera tam alan. Kare yoksa (kamera acilmadi, kopya talebi yeni basladi, kamera degisti)
+     * Yardimci cikis: tek kamera tam alan. Kare yoksa (kamera acilmadi, kopya talebi yeni basladi, kamera degisti)
      * HIC cizilmez: yuzeyde son gercek kare kalir, gri ara kare (titreme) gosterilmez; tuketici her guncellemeyi
      * gercek goruntu sayar ({@link TurnCameraOverlay}).
      */
-    private boolean drawAux(int cam, float dw, float[] view) {
+    private boolean drawAux(Aux a, int cam, float dw, float[] view) {
         if (drawTex[cam] == 0) {
             return false;
         }
-        if (!egl.makeCurrent(auxEgl)) {
-            dropAuxSurface();
+        if (!egl.makeCurrent(a.egl)) {
+            dropAuxSurface(a);
             return false;
         }
-        GLES20.glViewport(0, 0, auxViewW, auxViewH);
+        GLES20.glViewport(0, 0, a.viewW, a.viewH);
         GLES20.glClearColor(0f, 0f, 0f, 1f);
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
-        drawCam(cam, -1f, -1f, 1f, 1f, (float) auxViewW / auxViewH, dw, view);
-        auxDrawCam = cam;
-        if (!egl.swap(auxEgl)) {
-            dropAuxSurface();
+        drawCam(cam, -1f, -1f, 1f, 1f, (float) a.viewW / a.viewH, dw, view);
+        a.drawCam = cam;
+        if (!egl.swap(a.egl)) {
+            dropAuxSurface(a);
         }
         return true;
     }
 
-    private void dropAuxSurface() {
-        Log.w(TAG, "ikinci cikis yuzeyi kayboldu (egl=0x" + Integer.toHexString(EGL14.eglGetError()) + ")");
+    private void dropAuxSurface(Aux a) {
+        Log.w(TAG, "yardimci cikis yuzeyi kayboldu (egl=0x" + Integer.toHexString(EGL14.eglGetError()) + ")");
         egl.makeCurrentPbuffer();
-        egl.destroySurface(auxEgl);
-        auxEgl = EGL14.EGL_NO_SURFACE;
-        auxEglOwner = null;
-        auxDrawCam = -1;
-        auxRetryAtMs = SystemClock.uptimeMillis() + 100;
+        egl.destroySurface(a.egl);
+        a.egl = EGL14.EGL_NO_SURFACE;
+        a.eglOwner = null;
+        a.drawCam = -1;
+        a.retryAtMs = SystemClock.uptimeMillis() + 100;
     }
 
     private boolean beginRecord(RecordConfig cfg) {
@@ -1004,16 +1059,17 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
 
     // ---------- Akis talebi + dokular ----------
 
-    /** auxCam: ikinci cikisin kamerasi (-1 yok); auxHeight yarim kareden buyukse tam kopya istenir. */
-    private void updateDemand(boolean previewOn, int auxCam, int auxHeight) {
+    /** auxCams: yardimci cikislarin kamerasi (-1 yok); auxHeights yarim kareden buyukse tam kopya istenir. */
+    private void updateDemand(boolean previewOn, int[] auxCams, int[] auxHeights) {
         int big = bigCam;
         for (int cam = 0; cam < CAM_COUNT; cam++) {
             int previewMode = HabNative.COPY_NONE;
             if (previewOn && (big < 0 || big == cam)) {
                 previewMode = big == cam ? HabNative.COPY_FULL : HabNative.COPY_HALF;
             }
-            if (cam == auxCam) {
-                int auxMode = auxHeight > hub.getFrameHeight(cam) / 2 ? HabNative.COPY_FULL : HabNative.COPY_HALF;
+            for (int i = 0; i < auxCams.length; i++) {
+                if (cam != auxCams[i]) continue;
+                int auxMode = auxHeights[i] > hub.getFrameHeight(cam) / 2 ? HabNative.COPY_FULL : HabNative.COPY_HALF;
                 if (previewMode != HabNative.COPY_FULL) previewMode = auxMode;
             }
             int recordMode = HabNative.COPY_NONE;

@@ -1118,6 +1118,25 @@ public class Camera360TabBuilder {
         extras.addView(mirrorBox, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
+        // Arka kamera penceresi: sinyalde göstergenin altında düz arka görüntü; ayarları yalnızca açıkken görünür.
+        LinearLayout rearBox = buildTurnCamRearSection();
+        rearBox.setVisibility(com.mapcontrol.dvr.TurnCamera.INSTANCE.isRear(context) ? View.VISIBLE : View.GONE);
+        View rearSpacer = new View(context);
+        rearSpacer.setLayoutParams(new LinearLayout.LayoutParams(dp(52), dp(1)));
+        LinearLayout rearRow = turnCamRow(rearSpacer, R.string.camera360_turn_cam_rear,
+                R.string.camera360_turn_cam_rear_note,
+                com.mapcontrol.dvr.TurnCamera.INSTANCE.isRear(context),
+                on -> {
+                    com.mapcontrol.dvr.TurnCamera.INSTANCE.setRear(context, on);
+                    rearBox.setVisibility(on ? View.VISIBLE : View.GONE);
+                });
+        LinearLayout.LayoutParams rearRowP = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rearRowP.topMargin = dp(12);
+        extras.addView(rearRow, rearRowP);
+        extras.addView(rearBox, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
         View divider2 = new View(context);
         divider2.setBackgroundColor(themeColor(R.color.outline));
         LinearLayout.LayoutParams div2P = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1));
@@ -1273,6 +1292,72 @@ public class Camera360TabBuilder {
             bars[1].setProgress(cur[0].getPitchDeg() - com.mapcontrol.dvr.MirrorView.PITCH_MIN);
             bars[2].setProgress(cur[0].getRollDeg() - com.mapcontrol.dvr.MirrorView.ROLL_MIN);
             bars[3].setProgress(cur[0].getFovDeg() - com.mapcontrol.dvr.MirrorView.FOV_MIN);
+        });
+        return box;
+    }
+
+    /**
+     * Arka kamera penceresi ({@link com.mapcontrol.dvr.RearView}): yukarı bakış, görüş açısı, boyut, alttan uzaklık.
+     * Boyut ve konum kaydırılırken göstergede önizleme çizilir; açılar sinyal açıkken gerçek pencerede canlı görünür.
+     */
+    private LinearLayout buildTurnCamRearSection() {
+        LinearLayout box = new LinearLayout(context);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(70), dp(4), dp(8), 0);
+
+        LinearLayout head = new LinearLayout(context);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        box.addView(head, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        TextView note = new TextView(context);
+        note.setText(R.string.camera360_turn_cam_mirror_tune_note);
+        note.setTextSize(13);
+        note.setTextColor(themeColor(R.color.textSecondaryCool));
+        head.addView(note, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView reset = new TextView(context);
+        reset.setText(R.string.camera360_turn_cam_reset);
+        reset.setTextSize(14);
+        UiStyles.setFontStyle(reset, Typeface.BOLD);
+        reset.setTextColor(themeColor(R.color.oemAccent));
+        reset.setPadding(dp(14), dp(8), dp(14), dp(8));
+        setPressableBackground(reset, roundRect(themeColor(R.color.surfaceCardInner), 14), 14);
+        head.addView(reset);
+
+        final com.mapcontrol.dvr.RearView[] cur = {com.mapcontrol.dvr.TurnCamera.INSTANCE.rearView(context)};
+        java.util.function.Consumer<com.mapcontrol.dvr.RearView> save = v -> {
+            cur[0] = v;
+            com.mapcontrol.dvr.TurnCamera.INSTANCE.setRearView(context, v);
+        };
+        Runnable none = () -> { };
+        Runnable preview = () -> com.mapcontrol.dvr.TurnCamera.INSTANCE.preview(context);
+        java.util.function.IntFunction<String> deg = v -> v + "°";
+        java.util.function.IntFunction<String> pct = v -> v + "%";
+        final android.widget.SeekBar[] bars = new android.widget.SeekBar[4];
+        final TextView[] values = new TextView[4];
+        bars[0] = addTurnCamSlider(box, R.string.camera360_turn_cam_mirror_pitch, values, 0,
+                com.mapcontrol.dvr.RearView.PITCH_MIN, com.mapcontrol.dvr.RearView.PITCH_MAX, cur[0].getPitchDeg(), deg,
+                v -> save.accept(new com.mapcontrol.dvr.RearView(v, cur[0].getFovDeg(), cur[0].getSizePct(), cur[0].getBottomPct())),
+                none);
+        bars[1] = addTurnCamSlider(box, R.string.camera360_turn_cam_mirror_fov, values, 1,
+                com.mapcontrol.dvr.RearView.FOV_MIN, com.mapcontrol.dvr.RearView.FOV_MAX, cur[0].getFovDeg(), deg,
+                v -> save.accept(new com.mapcontrol.dvr.RearView(cur[0].getPitchDeg(), v, cur[0].getSizePct(), cur[0].getBottomPct())),
+                none);
+        bars[2] = addTurnCamSlider(box, R.string.camera360_turn_cam_size, values, 2,
+                com.mapcontrol.dvr.RearView.SIZE_MIN, com.mapcontrol.dvr.RearView.SIZE_MAX, cur[0].getSizePct(), pct,
+                v -> save.accept(new com.mapcontrol.dvr.RearView(cur[0].getPitchDeg(), cur[0].getFovDeg(), v, cur[0].getBottomPct())),
+                preview);
+        bars[3] = addTurnCamSlider(box, R.string.camera360_turn_cam_rear_bottom, values, 3,
+                0, com.mapcontrol.dvr.RearView.BOTTOM_MAX, cur[0].getBottomPct(), pct,
+                v -> save.accept(new com.mapcontrol.dvr.RearView(cur[0].getPitchDeg(), cur[0].getFovDeg(), cur[0].getSizePct(), v)),
+                preview);
+        reset.setOnClickListener(v -> {
+            save.accept(new com.mapcontrol.dvr.RearView());
+            bars[0].setProgress(cur[0].getPitchDeg() - com.mapcontrol.dvr.RearView.PITCH_MIN);
+            bars[1].setProgress(cur[0].getFovDeg() - com.mapcontrol.dvr.RearView.FOV_MIN);
+            bars[2].setProgress(cur[0].getSizePct() - com.mapcontrol.dvr.RearView.SIZE_MIN);
+            bars[3].setProgress(cur[0].getBottomPct());
+            preview.run();
         });
         return box;
     }

@@ -33,19 +33,8 @@ data class MirrorView(
      */
     fun pack(side: TurnSide): FloatArray {
         val yaw = yawDeg.coerceIn(YAW_MIN, YAW_MAX).let { if (side == TurnSide.LEFT) -it else it }
-        val m = rotation(yaw.toDouble(), pitchDeg.coerceIn(PITCH_MIN, PITCH_MAX).toDouble(),
-            rollDeg.coerceIn(ROLL_MIN, ROLL_MAX).toDouble())
-        val out = FloatArray(PACK_SIZE)
-        // Sütun sıralı: out[c*3 + r] = m[r][c]
-        for (c in 0 until 3) for (r in 0 until 3) out[c * 3 + r] = m[r][c].toFloat()
-        out[9] = tan(Math.toRadians(fovDeg.coerceIn(FOV_MIN, FOV_MAX) / 2.0)).toFloat()
-        out[10] = CENTER_X / FRAME_W
-        out[11] = CENTER_Y / FRAME_H
-        out[12] = RADIUS / FRAME_W
-        out[13] = RADIUS / FRAME_H
-        out[14] = THETA_MAX
-        out[15] = 1f
-        return out
+        return packFor(yaw.toDouble(), pitchDeg.coerceIn(PITCH_MIN, PITCH_MAX).toDouble(),
+            rollDeg.coerceIn(ROLL_MIN, ROLL_MAX).toDouble(), fovDeg.coerceIn(FOV_MIN, FOV_MAX))
     }
 
     companion object {
@@ -88,6 +77,22 @@ data class MirrorView(
             return mul(rz, mul(rx, ry))
         }
 
+        /** Verilen açılarla shader değer paketi (sağ-sol çevirme açık); bkz. [pack]. */
+        fun packFor(yawDeg: Double, pitchDeg: Double, rollDeg: Double, fovDeg: Int): FloatArray {
+            val m = rotation(yawDeg, pitchDeg, rollDeg)
+            val out = FloatArray(PACK_SIZE)
+            // Sütun sıralı: out[c*3 + r] = m[r][c]
+            for (c in 0 until 3) for (r in 0 until 3) out[c * 3 + r] = m[r][c].toFloat()
+            out[9] = tan(Math.toRadians(fovDeg / 2.0)).toFloat()
+            out[10] = CENTER_X / FRAME_W
+            out[11] = CENTER_Y / FRAME_H
+            out[12] = RADIUS / FRAME_W
+            out[13] = RADIUS / FRAME_H
+            out[14] = THETA_MAX
+            out[15] = 1f
+            return out
+        }
+
         private fun mul(a: Array<DoubleArray>, b: Array<DoubleArray>): Array<DoubleArray> =
             Array(3) { i -> DoubleArray(3) { j -> (0 until 3).sumOf { k -> a[i][k] * b[k][j] } } }
 
@@ -116,5 +121,51 @@ data class MirrorView(
             val cy = if (l > 1e-5f) dy / l else 0f
             return Pair(pack[10] + cx * rr * pack[12], pack[11] + cy * rr * pack[13])
         }
+    }
+}
+
+/**
+ * Sinyalde göstergenin altında açılan arka kamera penceresi: arka balık gözünden düz, aynalanmış (iç dikiz aynası
+ * gibi) geniş bir şerit. Kamera yere eğik olduğu için [pitchDeg] kadar ufka kaldırılır; geniş en/boy ([ASPECT]) ve
+ * yukarı bakış plakanın göründüğü alt kenarı kadrajın dışında bırakır.
+ *  - [pitchDeg]: yukarı bakış (derece).
+ *  - [fovDeg]: yatay görüş açısı (derece).
+ *  - [sizePct]: pencere genişliği, gösterge genişliğinin yüzdesi.
+ *  - [bottomPct]: alt kenardan uzaklık, gösterge yüksekliğinin yüzdesi.
+ */
+data class RearView(
+    val pitchDeg: Int = PITCH_DEFAULT,
+    val fovDeg: Int = FOV_DEFAULT,
+    val sizePct: Int = SIZE_DEFAULT,
+    val bottomPct: Int = BOTTOM_DEFAULT,
+) {
+    /** Shader değerleri ([MirrorView.pack] ile aynı düzen). */
+    fun pack(): FloatArray = MirrorView.packFor(
+        0.0, pitchDeg.coerceIn(PITCH_MIN, PITCH_MAX).toDouble(), 0.0, fovDeg.coerceIn(FOV_MIN, FOV_MAX),
+    )
+
+    /** [screenW]x[screenH] göstergede pencerenin yeri: altta ortada. */
+    fun rect(screenW: Int, screenH: Int): TurnCamLayout.Rect {
+        val w = (screenW * sizePct.coerceIn(SIZE_MIN, SIZE_MAX) / 100f).toInt().coerceAtLeast(1)
+        val h = (w / ASPECT).toInt().coerceAtLeast(1).coerceAtMost(screenH)
+        val x = (screenW - w) / 2
+        val y = (screenH - h - screenH * bottomPct.coerceIn(0, BOTTOM_MAX) / 100f).toInt().coerceAtLeast(0)
+        return TurnCamLayout.Rect(x, y, w, h)
+    }
+
+    companion object {
+        /** Pencere en/boy oranı (geniş şerit: plaka ve tampon kadraja girmez). */
+        const val ASPECT = 2.4f
+        const val PITCH_DEFAULT = 30
+        const val PITCH_MIN = 0
+        const val PITCH_MAX = 60
+        const val FOV_DEFAULT = 100
+        const val FOV_MIN = 60
+        const val FOV_MAX = 130
+        const val SIZE_DEFAULT = 30
+        const val SIZE_MIN = 18
+        const val SIZE_MAX = 50
+        const val BOTTOM_DEFAULT = 3
+        const val BOTTOM_MAX = 30
     }
 }

@@ -478,6 +478,10 @@
     <string name="camera360_turn_cam_mirror_pitch">Yukarı bakış</string>
     <string name="camera360_turn_cam_mirror_roll">Yatay düzeltme</string>
     <string name="camera360_turn_cam_mirror_fov">Görüş açısı</string>
+    <string name="camera360_turn_cam_rear">Arka kamera penceresi</string>
+    <string name="camera360_turn_cam_rear_note">Yan kamerayla birlikte göstergenin altında düz arka görüntü gösterir.</string>
+    <string name="camera360_turn_cam_rear_bottom">Alttan uzaklık</string>
+    <string name="camera360_turn_cam_rear_label">Arka kamera</string>
     <string name="camera360_turn_cam_preview">ÖNİZLEME</string>
     <string name="camera360_turn_cam_layout">Kart konumu ve boyutu</string>
     <string name="camera360_turn_cam_layout_note">Sol ve sağ kart birbirinin aynasıdır. Ayarlarken göstergede önizleme görünür, sinyal kamerası açılmaz.</string>

@@ -341,18 +341,18 @@ public class CameraProcessService extends Service {
         }
 
         @Override
-        public void setAuxOutput(Surface s, int w, int h, int cam, float dewarp, float[] view) {
+        public void setAuxOutput(int slot, Surface s, int w, int h, int cam, float dewarp, float[] view) {
             main.post(() -> {
-                clients.onAuxSet();
-                CameraGlEngine.get().setAuxOutput(s, w, h, cam, dewarp, view);
+                clients.onAuxSet(slot);
+                CameraGlEngine.get().setAuxOutput(slot, s, w, h, cam, dewarp, view);
             });
         }
 
         @Override
-        public void clearAuxOutput(int token) {
+        public void clearAuxOutput(int slot, int token) {
             main.post(() -> {
-                clients.onAuxCleared();
-                CameraGlEngine.get().clearAuxOutput(() -> {
+                clients.onAuxCleared(slot);
+                CameraGlEngine.get().clearAuxOutput(slot, () -> {
                     ICameraCallback cb = callback;
                     if (cb == null) return;
                     try {

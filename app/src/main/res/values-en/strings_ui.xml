@@ -453,6 +453,10 @@
     <string name="camera360_turn_cam_mirror_pitch">Look up</string>
     <string name="camera360_turn_cam_mirror_roll">Level</string>
     <string name="camera360_turn_cam_mirror_fov">Field of view</string>
+    <string name="camera360_turn_cam_rear">Rear camera window</string>
+    <string name="camera360_turn_cam_rear_note">With the side camera, shows a flat rear view at the bottom of the cluster.</string>
+    <string name="camera360_turn_cam_rear_bottom">Distance from bottom</string>
+    <string name="camera360_turn_cam_rear_label">Rear camera</string>
     <string name="camera360_turn_cam_preview">PREVIEW</string>
     <string name="camera360_turn_cam_layout">Card position and size</string>
     <string name="camera360_turn_cam_layout_note">Left and right cards mirror each other. While you adjust, a preview appears on the cluster and the turn camera stays off.</string>

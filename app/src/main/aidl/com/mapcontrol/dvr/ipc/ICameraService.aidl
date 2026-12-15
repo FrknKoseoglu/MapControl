@@ -10,8 +10,8 @@ interface ICameraService {
     oneway void setPreviewEnabled(boolean on);
     oneway void setBigCam(int cam);
     oneway void setDewarp(float v);
-    oneway void setAuxOutput(in Surface s, int w, int h, int cam, float dewarp, in float[] view);
-    oneway void clearAuxOutput(int token);
+    oneway void setAuxOutput(int slot, in Surface s, int w, int h, int cam, float dewarp, in float[] view);
+    oneway void clearAuxOutput(int slot, int token);
     oneway void acquireHub(String tag);
     oneway void releaseHub(String tag);
     oneway void setPowerMode(int mode);

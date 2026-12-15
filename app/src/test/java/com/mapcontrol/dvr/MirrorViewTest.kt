@@ -64,3 +64,32 @@ class MirrorViewTest {
         assertTrue(a.contentEquals(b))
     }
 }
+
+class RearViewTest {
+
+    @Test fun windowSitsBottomCenter() {
+        val r = RearView().rect(1920, 720)
+        assertEquals(576, r.w) // %30
+        assertEquals((576 / RearView.ASPECT).toInt(), r.h)
+        assertEquals((1920 - 576) / 2, r.x)
+        assertEquals((720 - r.h - 720 * 3 / 100f).toInt(), r.y)
+    }
+
+    @Test fun lookingStraightBackMapsToLensCenterColumn() {
+        // Yukarı bakış 0: pencere ortası lens merkezine düşer.
+        val p = MirrorView.sourceUv(RearView(pitchDeg = 0).pack(), 0.5f, 0.5f, RearView.ASPECT)!!
+        assertEquals(MirrorView.CENTER_X / MirrorView.FRAME_W, p.first, 1e-4f)
+        assertEquals(MirrorView.CENTER_Y / MirrorView.FRAME_H, p.second, 1e-4f)
+    }
+
+    @Test fun pitchUpMovesTowardTopOfFrame() {
+        val p = MirrorView.sourceUv(RearView(pitchDeg = 30).pack(), 0.5f, 0.5f, RearView.ASPECT)!!
+        assertTrue(p.second < MirrorView.CENTER_Y / MirrorView.FRAME_H)
+    }
+
+    @Test fun bottomEdgeStaysAwayFromPlate() {
+        // Varsayılanda pencerenin alt kenarı lens merkezinin altına en fazla ~%35 iner (plaka kare altında, ~%45+).
+        val p = MirrorView.sourceUv(RearView().pack(), 0.5f, 1f, RearView.ASPECT)!!
+        assertTrue("alt kenar v=${p.second}", p.second < 0.80f)
+    }
+}

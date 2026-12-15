@@ -170,12 +170,13 @@ public final class DvrController {
     private int previewW;
     private int previewH;
     private Boolean previewEnabled;
-    private Surface auxSurface;
-    private int auxW;
-    private int auxH;
-    private int auxCam;
-    private float auxDewarp;
-    private float[] auxView;
+    /** Yardimci cikis yuvalari ({@link CameraGlEngine#AUX_SLOTS}); yuzey null ise kapali. */
+    private final Surface[] auxSurface = new Surface[CameraGlEngine.AUX_SLOTS];
+    private final int[] auxW = new int[CameraGlEngine.AUX_SLOTS];
+    private final int[] auxH = new int[CameraGlEngine.AUX_SLOTS];
+    private final int[] auxCam = new int[CameraGlEngine.AUX_SLOTS];
+    private final float[] auxDewarp = new float[CameraGlEngine.AUX_SLOTS];
+    private final float[][] auxView = new float[CameraGlEngine.AUX_SLOTS][];
     private Integer bigCam;
     private Float dewarp;
     private Integer powerMode;
@@ -259,8 +260,10 @@ public final class DvrController {
                 if (previewSurface != null && previewSurface.isValid()) {
                     s.setPreviewSurface(previewSurface, previewW, previewH);
                 }
-                if (auxSurface != null && auxSurface.isValid()) {
-                    s.setAuxOutput(auxSurface, auxW, auxH, auxCam, auxDewarp, auxView);
+                for (int i = 0; i < auxSurface.length; i++) {
+                    if (auxSurface[i] != null && auxSurface[i].isValid()) {
+                        s.setAuxOutput(i, auxSurface[i], auxW[i], auxH[i], auxCam[i], auxDewarp[i], auxView[i]);
+                    }
                 }
                 for (String tag : hubTags) s.acquireHub(tag);
             }
@@ -981,31 +984,40 @@ public final class DvrController {
 
     /** Yardimci cikis yuzeyi; dondurulen token {@link #clearAuxOutput} ile kullanilir. */
     public int setAuxOutput(Surface surface, int w, int h, int cam, float dewarpStrength) {
-        return setAuxOutput(surface, w, h, cam, dewarpStrength, null);
+        return setAuxOutput(0, surface, w, h, cam, dewarpStrength, null);
+    }
+
+    public int setAuxOutput(Surface surface, int w, int h, int cam, float dewarpStrength, float[] view) {
+        return setAuxOutput(0, surface, w, h, cam, dewarpStrength, view);
     }
 
     /** view: {@link MirrorView#pack} verilirse ayna gorunumu (dewarpStrength yok sayilir); null ise eski davranis. */
-    public int setAuxOutput(Surface surface, int w, int h, int cam, float dewarpStrength, float[] view) {
+    /** slot: {@link CameraGlEngine#AUX_SLOTS} yuvasindan biri (0 yan kamera karti, 1 arka pencere). */
+    public int setAuxOutput(int slot, Surface surface, int w, int h, int cam, float dewarpStrength, float[] view) {
         int token = auxTokens.incrementAndGet();
         synchronized (replayLock) {
-            auxSurface = surface;
-            auxW = w;
-            auxH = h;
-            auxCam = cam;
-            auxDewarp = dewarpStrength;
-            auxView = view;
+            auxSurface[slot] = surface;
+            auxW[slot] = w;
+            auxH[slot] = h;
+            auxCam[slot] = cam;
+            auxDewarp[slot] = dewarpStrength;
+            auxView[slot] = view;
         }
-        call(s -> s.setAuxOutput(surface, w, h, cam, dewarpStrength, view));
+        call(s -> s.setAuxOutput(slot, surface, w, h, cam, dewarpStrength, view));
         return token;
     }
 
     /** onReleased: :cam yuzeyi biraktiktan sonra ana thread'de (baglanti yoksa hemen). */
     public void clearAuxOutput(int token, Runnable onReleased) {
+        clearAuxOutput(0, token, onReleased);
+    }
+
+    public void clearAuxOutput(int slot, int token, Runnable onReleased) {
         synchronized (replayLock) {
-            auxSurface = null;
+            auxSurface[slot] = null;
         }
         if (onReleased != null) auxReleased.put(token, onReleased);
-        call(s -> s.clearAuxOutput(token));
+        call(s -> s.clearAuxOutput(slot, token));
         if (onReleased != null && !client.isConnected()) {
             // Baglanti yok: :cam'da yuzey yok; hemen birakilmis say.
             Runnable r = auxReleased.remove(token);

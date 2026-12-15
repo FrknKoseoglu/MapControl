@@ -26,7 +26,8 @@ public final class CameraClients {
 
     private final Set<String> tags = new LinkedHashSet<>();
     private boolean preview;
-    private boolean aux;
+    /** Acik yardimci cikis yuvalari (bit i = yuva i). */
+    private int auxMask;
 
     public synchronized void onAcquire(String tag) {
         if (tag != null) tags.add(tag);
@@ -45,18 +46,26 @@ public final class CameraClients {
     }
 
     public synchronized void onAuxSet() {
-        aux = true;
+        onAuxSet(0);
     }
 
     public synchronized void onAuxCleared() {
-        aux = false;
+        onAuxCleared(0);
+    }
+
+    public synchronized void onAuxSet(int slot) {
+        auxMask |= 1 << slot;
+    }
+
+    public synchronized void onAuxCleared(int slot) {
+        auxMask &= ~(1 << slot);
     }
 
     public synchronized Cleanup onClientDied() {
-        Cleanup c = new Cleanup(Collections.unmodifiableList(new ArrayList<>(tags)), preview, aux);
+        Cleanup c = new Cleanup(Collections.unmodifiableList(new ArrayList<>(tags)), preview, auxMask != 0);
         tags.clear();
         preview = false;
-        aux = false;
+        auxMask = 0;
         return c;
     }
 }

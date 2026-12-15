@@ -1100,7 +1100,10 @@ public class Camera360TabBuilder {
                 on -> com.mapcontrol.dvr.TurnCamera.INSTANCE.setFlat(context, on)));
 
         // Ayna görünümü: açıkken düz görünümün yerine geçer; açı ayarları yalnızca açıkken görünür.
-        LinearLayout mirrorBox = buildTurnCamMirrorSection();
+        LinearLayout mirrorBox = new LinearLayout(context);
+        mirrorBox.setOrientation(LinearLayout.VERTICAL);
+        mirrorBox.addView(buildTurnCamMirrorSection(com.mapcontrol.dvr.TurnSide.LEFT));
+        mirrorBox.addView(buildTurnCamMirrorSection(com.mapcontrol.dvr.TurnSide.RIGHT));
         mirrorBox.setVisibility(com.mapcontrol.dvr.TurnCamera.INSTANCE.isMirror(context) ? View.VISIBLE : View.GONE);
         View mirrorSpacer = new View(context);
         mirrorSpacer.setLayoutParams(new LinearLayout.LayoutParams(dp(52), dp(1)));
@@ -1233,11 +1236,11 @@ public class Camera360TabBuilder {
     }
 
     /**
-     * Ayna görünümü açıları ({@link com.mapcontrol.dvr.MirrorView}): arkaya bakış, yukarı bakış, yatay düzeltme,
-     * görüş açısı. İki taraf ortak (sağ aynalanır). Önizleme kartında kamera olmadığından etki gerçek kartta görülür:
-     * sinyal açıkken kaydırınca açık kart anında güncellenir.
+     * Bir tarafın ayna görünümü açıları ({@link com.mapcontrol.dvr.MirrorView}): arkaya bakış, yukarı bakış, yatay
+     * düzeltme, görüş açısı. Sol ve sağ kamera ayrı takılı olduğundan her tarafın kendi ayarı var. Önizleme kartında
+     * kamera olmadığından etki gerçek kartta görülür: sinyal açıkken kaydırınca açık kart anında güncellenir.
      */
-    private LinearLayout buildTurnCamMirrorSection() {
+    private LinearLayout buildTurnCamMirrorSection(com.mapcontrol.dvr.TurnSide side) {
         LinearLayout box = new LinearLayout(context);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(70), dp(4), dp(8), 0);
@@ -1248,9 +1251,11 @@ public class Camera360TabBuilder {
         box.addView(head, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         TextView note = new TextView(context);
-        note.setText(R.string.camera360_turn_cam_mirror_tune_note);
-        note.setTextSize(13);
-        note.setTextColor(themeColor(R.color.textSecondaryCool));
+        note.setText(side == com.mapcontrol.dvr.TurnSide.LEFT
+                ? R.string.camera360_turn_cam_mirror_left : R.string.camera360_turn_cam_mirror_right);
+        note.setTextSize(15);
+        UiStyles.setFontStyle(note, Typeface.BOLD);
+        note.setTextColor(themeColor(R.color.textPrimary));
         head.addView(note, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         TextView reset = new TextView(context);
         reset.setText(R.string.camera360_turn_cam_reset);
@@ -1260,11 +1265,18 @@ public class Camera360TabBuilder {
         reset.setPadding(dp(14), dp(8), dp(14), dp(8));
         setPressableBackground(reset, roundRect(themeColor(R.color.surfaceCardInner), 14), 14);
         head.addView(reset);
+        if (side == com.mapcontrol.dvr.TurnSide.LEFT) {
+            TextView tune = new TextView(context);
+            tune.setText(R.string.camera360_turn_cam_mirror_tune_note);
+            tune.setTextSize(13);
+            tune.setTextColor(themeColor(R.color.textSecondaryCool));
+            box.addView(tune, 0);
+        }
 
-        final com.mapcontrol.dvr.MirrorView[] cur = {com.mapcontrol.dvr.TurnCamera.INSTANCE.mirrorView(context)};
+        final com.mapcontrol.dvr.MirrorView[] cur = {com.mapcontrol.dvr.TurnCamera.INSTANCE.mirrorView(context, side)};
         java.util.function.Consumer<com.mapcontrol.dvr.MirrorView> save = v -> {
             cur[0] = v;
-            com.mapcontrol.dvr.TurnCamera.INSTANCE.setMirrorView(context, v);
+            com.mapcontrol.dvr.TurnCamera.INSTANCE.setMirrorView(context, side, v);
         };
         Runnable none = () -> { };
         java.util.function.IntFunction<String> deg = v -> v + "°";

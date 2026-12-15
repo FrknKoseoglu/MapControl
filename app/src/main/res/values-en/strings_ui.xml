@@ -453,6 +453,8 @@
     <string name="camera360_turn_cam_mirror_pitch">Look up</string>
     <string name="camera360_turn_cam_mirror_roll">Level</string>
     <string name="camera360_turn_cam_mirror_fov">Field of view</string>
+    <string name="camera360_turn_cam_mirror_left">Left mirror</string>
+    <string name="camera360_turn_cam_mirror_right">Right mirror</string>
     <string name="camera360_turn_cam_rear">Rear camera window</string>
     <string name="camera360_turn_cam_rear_note">With the side camera, shows a flat rear view at the bottom of the cluster.</string>
     <string name="camera360_turn_cam_rear_bottom">Distance from bottom</string>

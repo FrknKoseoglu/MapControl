@@ -478,6 +478,8 @@
     <string name="camera360_turn_cam_mirror_pitch">Yukarı bakış</string>
     <string name="camera360_turn_cam_mirror_roll">Yatay düzeltme</string>
     <string name="camera360_turn_cam_mirror_fov">Görüş açısı</string>
+    <string name="camera360_turn_cam_mirror_left">Sol ayna</string>
+    <string name="camera360_turn_cam_mirror_right">Sağ ayna</string>
     <string name="camera360_turn_cam_rear">Arka kamera penceresi</string>
     <string name="camera360_turn_cam_rear_note">Yan kamerayla birlikte göstergenin altında düz arka görüntü gösterir.</string>
     <string name="camera360_turn_cam_rear_bottom">Alttan uzaklık</string>

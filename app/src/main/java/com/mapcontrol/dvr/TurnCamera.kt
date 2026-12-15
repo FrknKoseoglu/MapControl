@@ -204,8 +204,8 @@ object TurnCamera {
         when (key) {
             KEY_ENABLED -> apply(p.getBoolean(KEY_ENABLED, false))
             KEY_EDGE, KEY_POS_Y, KEY_SIZE -> app?.let { c -> main.post { onLayoutChanged(c) } }
-            KEY_FLAT, KEY_MIRROR, KEY_MIRROR_YAW, KEY_MIRROR_PITCH, KEY_MIRROR_ROLL, KEY_MIRROR_FOV ->
-                main.post { overlay?.refreshView() }
+            KEY_FLAT, KEY_MIRROR -> main.post { overlay?.refreshView() }
+            in MIRROR_KEYS -> main.post { overlay?.refreshView() }
             KEY_REAR_PITCH, KEY_REAR_FOV -> main.post { rearOverlay?.refreshView() }
             KEY_REAR_SIZE, KEY_REAR_BOTTOM -> main.post { rearOverlay?.relayout(); previewRear?.relayout() }
             KEY_REAR -> main.post { onRearToggled(p.getBoolean(KEY_REAR, false)) }
@@ -308,10 +308,16 @@ object TurnCamera {
 
     /** Kamera 360 > "Ayna görünümü": yan kamera dış dikiz aynası gibi, düz ve arkaya bakan görünür. */
     const val KEY_MIRROR = "turnCamMirror"
-    const val KEY_MIRROR_YAW = "turnCamMirrorYaw"
-    const val KEY_MIRROR_PITCH = "turnCamMirrorPitch"
-    const val KEY_MIRROR_ROLL = "turnCamMirrorRoll"
-    const val KEY_MIRROR_FOV = "turnCamMirrorFov"
+    // Taraf başına (sol ve sağ kamera ayrı takılı, açıları farklı): anahtar + "L" / "R".
+    private const val KEY_MIRROR_YAW = "turnCamMirrorYaw"
+    private const val KEY_MIRROR_PITCH = "turnCamMirrorPitch"
+    private const val KEY_MIRROR_ROLL = "turnCamMirrorRoll"
+    private const val KEY_MIRROR_FOV = "turnCamMirrorFov"
+    private val MIRROR_KEYS = listOf("L", "R").flatMap { s ->
+        listOf(KEY_MIRROR_YAW, KEY_MIRROR_PITCH, KEY_MIRROR_ROLL, KEY_MIRROR_FOV).map { it + s }
+    }.toSet()
+
+    private fun suffix(side: TurnSide) = if (side == TurnSide.LEFT) "L" else "R"
 
     fun isMirror(context: Context): Boolean = prefs(context).getBoolean(KEY_MIRROR, false)
 
@@ -319,19 +325,21 @@ object TurnCamera {
         prefs(context).edit().putBoolean(KEY_MIRROR, on).apply()
     }
 
-    fun mirrorView(context: Context): MirrorView {
+    fun mirrorView(context: Context, side: TurnSide): MirrorView {
         val p = prefs(context)
+        val s = suffix(side)
         return MirrorView(
-            p.getInt(KEY_MIRROR_YAW, MirrorView.YAW_DEFAULT),
-            p.getInt(KEY_MIRROR_PITCH, MirrorView.PITCH_DEFAULT),
-            p.getInt(KEY_MIRROR_ROLL, MirrorView.ROLL_DEFAULT),
-            p.getInt(KEY_MIRROR_FOV, MirrorView.FOV_DEFAULT),
+            p.getInt(KEY_MIRROR_YAW + s, MirrorView.YAW_DEFAULT),
+            p.getInt(KEY_MIRROR_PITCH + s, MirrorView.PITCH_DEFAULT),
+            p.getInt(KEY_MIRROR_ROLL + s, MirrorView.ROLL_DEFAULT),
+            p.getInt(KEY_MIRROR_FOV + s, MirrorView.FOV_DEFAULT),
         )
     }
 
-    fun setMirrorView(context: Context, v: MirrorView) {
-        prefs(context).edit().putInt(KEY_MIRROR_YAW, v.yawDeg).putInt(KEY_MIRROR_PITCH, v.pitchDeg)
-            .putInt(KEY_MIRROR_ROLL, v.rollDeg).putInt(KEY_MIRROR_FOV, v.fovDeg).apply()
+    fun setMirrorView(context: Context, side: TurnSide, v: MirrorView) {
+        val s = suffix(side)
+        prefs(context).edit().putInt(KEY_MIRROR_YAW + s, v.yawDeg).putInt(KEY_MIRROR_PITCH + s, v.pitchDeg)
+            .putInt(KEY_MIRROR_ROLL + s, v.rollDeg).putInt(KEY_MIRROR_FOV + s, v.fovDeg).apply()
     }
 
     // --- Arka kamera penceresi ([RearView]): sinyal kartıyla birlikte göstergenin altında. ---
@@ -376,7 +384,7 @@ object TurnCamera {
 
     /** Motora verilecek ayna değerleri; ayna kapalıysa null (düz görünüm / ham). */
     fun mirrorPack(context: Context, side: TurnSide): FloatArray? =
-        if (isMirror(context)) mirrorView(context).pack(side) else null
+        if (isMirror(context)) mirrorView(context, side).pack(side) else null
 
     fun setEnabled(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean(KEY_ENABLED, on).apply()

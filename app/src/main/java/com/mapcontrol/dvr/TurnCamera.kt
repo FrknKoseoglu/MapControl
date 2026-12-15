@@ -182,7 +182,7 @@ data class TurnCamLayout(val edgePct: Int = EDGE_DEFAULT, val posYPct: Int = POS
  */
 object TurnCamera {
     private const val TAG = "TurnCamera"
-    const val PREFS = "camera360"
+    const val PREFS = "turn_camera"
     const val KEY_ENABLED = "turnCamCluster"
     /** Sinyal okuma aralığı: kolun açılışı en geç bu kadar gecikir (3-4 bağlayıcı çağrısı, ucuz). */
     const val POLL_MS = 200L
@@ -193,6 +193,8 @@ object TurnCamera {
     private var task: ScheduledFuture<*>? = null
     private var app: Context? = null
     private var overlay: TurnCameraOverlay? = null
+    /** Sinyal kartıyla birlikte göstergenin altında açılan arka kamera penceresi ([KEY_REAR]). */
+    private var rearOverlay: TurnCameraOverlay? = null
     @Volatile private var enabled = false
     // io'da okunup (gereksiz main.post'u önler) main'de yazılır (yalnızca başarılı gösterimde).
     @Volatile
@@ -202,6 +204,11 @@ object TurnCamera {
         when (key) {
             KEY_ENABLED -> apply(p.getBoolean(KEY_ENABLED, false))
             KEY_EDGE, KEY_POS_Y, KEY_SIZE -> app?.let { c -> main.post { onLayoutChanged(c) } }
+            KEY_FLAT, KEY_MIRROR -> main.post { overlay?.refreshView() }
+            in MIRROR_KEYS -> main.post { overlay?.refreshView() }
+            KEY_REAR_PITCH, KEY_REAR_FOV -> main.post { rearOverlay?.refreshView() }
+            KEY_REAR_SIZE, KEY_REAR_BOTTOM -> main.post { rearOverlay?.relayout(); previewRear?.relayout() }
+            KEY_REAR -> main.post { onRearToggled(p.getBoolean(KEY_REAR, false)) }
         }
     }
 
@@ -229,6 +236,7 @@ object TurnCamera {
     /** Ayar önizlemesi sürüyor: gerçek sinyal kamerası gösterilmez (kullanıcı ayarlarken sinyal açılmasın). */
     @Volatile private var previewing = false
     private var previewCards: Pair<TurnCameraOverlay, TurnCameraOverlay>? = null
+    private var previewRear: TurnCameraOverlay? = null
     private val previewEnd = Runnable { stopPreview() }
 
     /**
@@ -247,9 +255,17 @@ object TurnCamera {
             // Açık gerçek kartı kapat; önizleme bitince sinyal yeniden değerlendirilir.
             posted = null
             overlay?.hide()
+            rearOverlay?.hide()
         }
         val cards = previewCards ?: Pair(TurnCameraOverlay(c, demo = true), TurnCameraOverlay(c, demo = true)).also { previewCards = it }
-        val ok = cards.first.show(TurnSide.LEFT) and cards.second.show(TurnSide.RIGHT)
+        var ok = cards.first.show(TurnSide.LEFT) and cards.second.show(TurnSide.RIGHT)
+        if (isRear(c)) {
+            ok = ok and (previewRear ?: TurnCameraOverlay(c, demo = true, rear = true).also { previewRear = it })
+                .show(TurnSide.LEFT)
+        } else {
+            previewRear?.hide()
+            previewRear = null
+        }
         main.postDelayed(previewEnd, PREVIEW_HOLD_MS)
         return ok
     }
@@ -258,6 +274,8 @@ object TurnCamera {
         main.removeCallbacks(previewEnd)
         previewCards?.let { it.first.hide(); it.second.hide() }
         previewCards = null
+        previewRear?.hide()
+        previewRear = null
         previewing = false
     }
 
@@ -285,6 +303,89 @@ object TurnCamera {
 
     /** Motora verilecek düzeltme değeri. */
     fun dewarp(context: Context): Float = if (isFlat(context)) FLAT_STRENGTH else 0f
+
+    // --- Ayna görünümü ([MirrorView]): açıkken düz görünümün yerine geçer. ---
+
+    /** Kamera 360 > "Ayna görünümü": yan kamera dış dikiz aynası gibi, düz ve arkaya bakan görünür. */
+    const val KEY_MIRROR = "turnCamMirror"
+    // Taraf başına (sol ve sağ kamera ayrı takılı, açıları farklı): anahtar + "L" / "R".
+    private const val KEY_MIRROR_YAW = "turnCamMirrorYaw"
+    private const val KEY_MIRROR_PITCH = "turnCamMirrorPitch"
+    private const val KEY_MIRROR_ROLL = "turnCamMirrorRoll"
+    private const val KEY_MIRROR_FOV = "turnCamMirrorFov"
+    private val MIRROR_KEYS = listOf("L", "R").flatMap { s ->
+        listOf(KEY_MIRROR_YAW, KEY_MIRROR_PITCH, KEY_MIRROR_ROLL, KEY_MIRROR_FOV).map { it + s }
+    }.toSet()
+
+    private fun suffix(side: TurnSide) = if (side == TurnSide.LEFT) "L" else "R"
+
+    fun isMirror(context: Context): Boolean = prefs(context).getBoolean(KEY_MIRROR, false)
+
+    fun setMirror(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(KEY_MIRROR, on).apply()
+    }
+
+    fun mirrorView(context: Context, side: TurnSide): MirrorView {
+        val p = prefs(context)
+        val s = suffix(side)
+        val d = MirrorView.defaultFor(side)
+        return MirrorView(
+            p.getInt(KEY_MIRROR_YAW + s, d.yawDeg),
+            p.getInt(KEY_MIRROR_PITCH + s, d.pitchDeg),
+            p.getInt(KEY_MIRROR_ROLL + s, d.rollDeg),
+            p.getInt(KEY_MIRROR_FOV + s, d.fovDeg),
+        )
+    }
+
+    fun setMirrorView(context: Context, side: TurnSide, v: MirrorView) {
+        val s = suffix(side)
+        prefs(context).edit().putInt(KEY_MIRROR_YAW + s, v.yawDeg).putInt(KEY_MIRROR_PITCH + s, v.pitchDeg)
+            .putInt(KEY_MIRROR_ROLL + s, v.rollDeg).putInt(KEY_MIRROR_FOV + s, v.fovDeg).apply()
+    }
+
+    // --- Arka kamera penceresi ([RearView]): sinyal kartıyla birlikte göstergenin altında. ---
+
+    const val KEY_REAR = "turnCamRear"
+    const val KEY_REAR_PITCH = "turnCamRearPitch"
+    const val KEY_REAR_FOV = "turnCamRearFov"
+    const val KEY_REAR_SIZE = "turnCamRearSize"
+    const val KEY_REAR_BOTTOM = "turnCamRearBottom"
+
+    fun isRear(context: Context): Boolean = prefs(context).getBoolean(KEY_REAR, false)
+
+    fun setRear(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(KEY_REAR, on).apply()
+    }
+
+    fun rearView(context: Context): RearView {
+        val p = prefs(context)
+        return RearView(
+            p.getInt(KEY_REAR_PITCH, RearView.PITCH_DEFAULT),
+            p.getInt(KEY_REAR_FOV, RearView.FOV_DEFAULT),
+            p.getInt(KEY_REAR_SIZE, RearView.SIZE_DEFAULT),
+            p.getInt(KEY_REAR_BOTTOM, RearView.BOTTOM_DEFAULT),
+        )
+    }
+
+    fun setRearView(context: Context, v: RearView) {
+        prefs(context).edit().putInt(KEY_REAR_PITCH, v.pitchDeg).putInt(KEY_REAR_FOV, v.fovDeg)
+            .putInt(KEY_REAR_SIZE, v.sizePct).putInt(KEY_REAR_BOTTOM, v.bottomPct).apply()
+    }
+
+    /** Ayar değişti (ana iş parçacığı): kart açıksa arka pencere hemen açılır / kapanır. */
+    private fun onRearToggled(on: Boolean) {
+        val c = app ?: return
+        val side = posted
+        if (on && side != null) {
+            (rearOverlay ?: TurnCameraOverlay(c, rear = true).also { rearOverlay = it }).show(TurnSide.LEFT)
+        } else if (!on) {
+            rearOverlay?.hide()
+        }
+    }
+
+    /** Motora verilecek ayna değerleri; ayna kapalıysa null (düz görünüm / ham). */
+    fun mirrorPack(context: Context, side: TurnSide): FloatArray? =
+        if (isMirror(context)) mirrorView(context, side).pack(side) else null
 
     fun setEnabled(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean(KEY_ENABLED, on).apply()
@@ -314,7 +415,20 @@ object TurnCamera {
         app = null
     }
 
-    private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    @Volatile
+    private var prefsMigrated = false
+
+    private fun prefs(c: Context): SharedPreferences {
+        if (!prefsMigrated) {
+            synchronized(this) {
+                if (!prefsMigrated) {
+                    TurnCamPrefsMigration.migrateOnce(c)
+                    prefsMigrated = true
+                }
+            }
+        }
+        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    }
 
     private fun apply(on: Boolean) {
         if (on != enabled) journal(if (on) "açıldı" else "kapandı")
@@ -454,10 +568,14 @@ object TurnCamera {
                 journal("kart: $posted -> $side ($raw)")
                 posted = side
                 overlay?.hide()
+                rearOverlay?.hide()
             } else {
                 // posted yalnızca gösterim başarılıysa ilerlesin; başarısızsa sonraki poll yeniden dener.
                 val shown = (overlay ?: TurnCameraOverlay(c).also { overlay = it }).show(side)
                 if (shown) {
+                    if (isRear(c)) {
+                        (rearOverlay ?: TurnCameraOverlay(c, rear = true).also { rearOverlay = it }).show(TurnSide.LEFT)
+                    }
                     Log.i(TAG, "sinyal kamerası: $posted -> $side")
                     journal("kart: $posted -> $side ($raw)")
                     posted = side

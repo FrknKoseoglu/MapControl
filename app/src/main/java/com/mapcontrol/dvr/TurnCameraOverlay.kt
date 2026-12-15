@@ -39,9 +39,20 @@ import com.mapcontrol.util.DiagJournal
  * [demo]: ayar önizlemesi. Kamera yok (motora dokunmaz), içerikte "ÖNİZLEME" yazar, hemen görünür.
  * Yalnızca ana iş parçacığında kullanılır.
  */
-internal class TurnCameraOverlay(private val app: Context, private val demo: Boolean = false) {
+internal class TurnCameraOverlay(
+    private val app: Context,
+    private val demo: Boolean = false,
+    /** Arka kamera penceresi: göstergenin altında ortada, düz arka görüntü ([RearView]); motorda ikinci yuva. */
+    private val rear: Boolean = false,
+) {
+    private val slot = if (rear) 1 else 0
+    private val bufW = BUF_W
+    private val bufH = if (rear) (BUF_W / RearView.ASPECT).toInt() else BUF_H
 
-    private val engine = CameraGlEngine.get()
+    /** Kamera :cam sürecinde; ana süreç yalnızca cepheyle konuşur (demo'da hiç dokunulmaz). */
+    private val dvr by lazy(LazyThreadSafetyMode.NONE) { DvrController.get(app) }
+    /** Son yardımcı çıkış belirteci; [DvrController.clearAuxOutput] bununla çağrılır. */
+    private var auxToken = 0
     private var wm: WindowManager? = null
     private var params: WindowManager.LayoutParams? = null
     private var root: FrameLayout? = null
@@ -82,7 +93,7 @@ internal class TurnCameraOverlay(private val app: Context, private val demo: Boo
             val s = side
             val surf = surface
             if (!demo && s != null && surf != null) {
-                engine.setAuxOutput(surf, BUF_W, BUF_H, s.cam, TurnCamera.dewarp(app))
+                auxToken = bindAux(surf, s)
             }
         }
         if (root == null && !build()) return false
@@ -139,6 +150,19 @@ internal class TurnCameraOverlay(private val app: Context, private val demo: Boo
         side?.let { place(it) }
     }
 
+    /** Motoru [s] kamerasına bağlar: ayna görünümü açıksa onun değerleriyle, değilse düz görünüm gücüyle. */
+    private fun bindAux(surf: Surface, s: TurnSide): Int =
+        if (rear) dvr.setAuxOutput(slot, surf, bufW, bufH, REAR_CAM, 0f, TurnCamera.rearView(app).pack())
+        else dvr.setAuxOutput(slot, surf, bufW, bufH, s.cam, TurnCamera.dewarp(app), TurnCamera.mirrorPack(app, s))
+
+    /** Görünüm ayarı (düz / ayna / ayna açıları) değişti: açık kart yeni değerlerle çizilsin (ayar canlı izlenir). */
+    fun refreshView() {
+        if (demo || closing) return
+        val s = side ?: return
+        val surf = surface ?: return
+        auxToken = bindAux(surf, s)
+    }
+
     /** Kartı [s] tarafına görünmez yerleştirir, kamerayı değiştirir ve ilk kareyi bekler (önizlemede hemen girer). */
     private fun switchTo(s: TurnSide) {
         val c = card ?: return
@@ -155,7 +179,7 @@ internal class TurnCameraOverlay(private val app: Context, private val demo: Boo
             reveal()
             return
         }
-        surface?.let { engine.setAuxOutput(it, BUF_W, BUF_H, s.cam, TurnCamera.dewarp(app)) }
+        surface?.let { auxToken = bindAux(it, s) }
         revealPending = true
         main.removeCallbacks(revealFallback)
         main.postDelayed(revealFallback, REVEAL_FALLBACK_MS)
@@ -171,13 +195,13 @@ internal class TurnCameraOverlay(private val app: Context, private val demo: Boo
     }
 
     /** Kenara doğru kayma: sol kart sola, sağ kart sağa. */
-    private fun edgeOffset(s: TurnSide?, d: Float): Float = if (s == TurnSide.RIGHT) d else -d
+    private fun edgeOffset(s: TurnSide?, d: Float): Float = if (rear) 0f else if (s == TurnSide.RIGHT) d else -d
 
     /** Pencereyi ve kartı ayara göre [s] tarafındaki yerine ve boyutuna koyar ([TurnCamLayout.rect]; sağ aynalanır). */
     private fun place(s: TurnSide) {
         val p = params ?: return
         val r = root ?: return
-        val rect = TurnCamera.layout(app).rect(screenW, screenH, s)
+        val rect = rect(s)
         p.gravity = Gravity.TOP or Gravity.LEFT
         p.x = rect.x
         p.y = rect.y
@@ -199,6 +223,9 @@ internal class TurnCameraOverlay(private val app: Context, private val demo: Boo
             DiagJournal.event("sinyal", "gösterge penceresi taşınamadı: $e")
         }
     }
+
+    private fun rect(s: TurnSide): TurnCamLayout.Rect =
+        if (rear) TurnCamera.rearView(app).rect(screenW, screenH) else TurnCamera.layout(app).rect(screenW, screenH, s)
 
     /** Köşe yarıçapı kart yüksekliğiyle orantılı (küçük kartta köşe kaba durmasın). */
     private var radius = 0f
@@ -230,7 +257,7 @@ internal class TurnCameraOverlay(private val app: Context, private val demo: Boo
         density = ctx.resources.displayMetrics.density
         screenW = ctx.resources.displayMetrics.widthPixels
         screenH = ctx.resources.displayMetrics.heightPixels
-        val start = TurnCamera.layout(app).rect(screenW, screenH, TurnSide.LEFT)
+        val start = rect(TurnSide.LEFT)
 
         val bgDrawable = if (demo) {
             // Önizleme: kamera yok; yol hissi veren koyu degrade.
@@ -326,7 +353,7 @@ internal class TurnCameraOverlay(private val app: Context, private val demo: Boo
             gravity = Gravity.TOP or Gravity.LEFT
             x = start.x
             y = start.y
-            title = if (demo) "TurnCameraPreview" else "TurnCamera"
+            title = if (demo) "TurnCameraPreview" else if (rear) "TurnCameraRear" else "TurnCamera"
         }
         try {
             windowManager.addView(rootView, params)
@@ -353,6 +380,13 @@ internal class TurnCameraOverlay(private val app: Context, private val demo: Boo
     }
 
     private fun bindSide(s: TurnSide) {
+        if (rear) {
+            label?.text = app.getString(R.string.camera360_turn_cam_rear_label).uppercase()
+            arrow?.visibility = View.GONE
+            accent?.visibility = View.GONE
+            header?.gravity = Gravity.CENTER
+            return
+        }
         val nameRes = if (s == TurnSide.LEFT) R.string.camera360_left else R.string.camera360_right
         label?.text = (app.getString(nameRes) + " " + app.getString(R.string.camera360_camera_word)).uppercase()
         arrow?.pointLeft = s == TurnSide.LEFT
@@ -421,7 +455,7 @@ internal class TurnCameraOverlay(private val app: Context, private val demo: Boo
         // EGL ana thread'de beklenmez. Yüzey ve pencere, motor bıraktıktan sonra kalkar.
         closing = true
         val gen = ++closeGen
-        engine.clearAuxOutput {
+        dvr.clearAuxOutput(slot, auxToken) {
             if (gen != closeGen || !closing) return@clearAuxOutput
             closing = false
             detachWindow()
@@ -450,15 +484,15 @@ internal class TurnCameraOverlay(private val app: Context, private val demo: Boo
     private val textureListener = object : TextureView.SurfaceTextureListener {
         override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
             // Sabit tampon: kart boyutu ne olursa olsun motor aynı küçük yüzeye çizer, TextureView ölçekler.
-            st.setDefaultBufferSize(BUF_W, BUF_H)
+            st.setDefaultBufferSize(bufW, bufH)
             val s = Surface(st)
             surface = s
-            side?.let { engine.setAuxOutput(s, BUF_W, BUF_H, it.cam, TurnCamera.dewarp(app)) }
+            side?.let { auxToken = bindAux(s, it) }
         }
 
         override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
             // Görünüm boyutu değişti (boyut ayarı); tampon sabit kalır, motora bir şey söylenmez.
-            st.setDefaultBufferSize(BUF_W, BUF_H)
+            st.setDefaultBufferSize(bufW, bufH)
         }
 
         override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
@@ -468,7 +502,7 @@ internal class TurnCameraOverlay(private val app: Context, private val demo: Boo
             surface = null
             val gen = ++closeGen
             closing = true
-            engine.clearAuxOutput {
+            dvr.clearAuxOutput(slot, auxToken) {
                 owned?.release()
                 // false döndük: texture'ı framework değil biz bırakırız.
                 runCatching { st.release() }
@@ -533,6 +567,8 @@ internal class TurnCameraOverlay(private val app: Context, private val demo: Boo
          */
         const val BUF_W = 640
         const val BUF_H = 400
+        /** Arka kamera ([HabNative.CAMERA_IDS] sırası: 0 ön, 1 sağ, 2 sol, 3 arka). */
+        const val REAR_CAM = 3
         const val ENTER_MS = 240L
         const val EXIT_MS = 180L
         const val FADE_MS = 200L

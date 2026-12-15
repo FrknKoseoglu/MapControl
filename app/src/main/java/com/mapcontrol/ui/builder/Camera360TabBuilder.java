@@ -1299,7 +1299,7 @@ public class Camera360TabBuilder {
                 v -> save.accept(new com.mapcontrol.dvr.MirrorView(cur[0].getYawDeg(), cur[0].getPitchDeg(), cur[0].getRollDeg(), v)),
                 none);
         reset.setOnClickListener(v -> {
-            save.accept(new com.mapcontrol.dvr.MirrorView());
+            save.accept(com.mapcontrol.dvr.MirrorView.Companion.defaultFor(side));
             bars[0].setProgress(cur[0].getYawDeg() - com.mapcontrol.dvr.MirrorView.YAW_MIN);
             bars[1].setProgress(cur[0].getPitchDeg() - com.mapcontrol.dvr.MirrorView.PITCH_MIN);
             bars[2].setProgress(cur[0].getRollDeg() - com.mapcontrol.dvr.MirrorView.ROLL_MIN);

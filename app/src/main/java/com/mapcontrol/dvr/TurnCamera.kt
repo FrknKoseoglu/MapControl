@@ -328,11 +328,12 @@ object TurnCamera {
     fun mirrorView(context: Context, side: TurnSide): MirrorView {
         val p = prefs(context)
         val s = suffix(side)
+        val d = MirrorView.defaultFor(side)
         return MirrorView(
-            p.getInt(KEY_MIRROR_YAW + s, MirrorView.YAW_DEFAULT),
-            p.getInt(KEY_MIRROR_PITCH + s, MirrorView.PITCH_DEFAULT),
-            p.getInt(KEY_MIRROR_ROLL + s, MirrorView.ROLL_DEFAULT),
-            p.getInt(KEY_MIRROR_FOV + s, MirrorView.FOV_DEFAULT),
+            p.getInt(KEY_MIRROR_YAW + s, d.yawDeg),
+            p.getInt(KEY_MIRROR_PITCH + s, d.pitchDeg),
+            p.getInt(KEY_MIRROR_ROLL + s, d.rollDeg),
+            p.getInt(KEY_MIRROR_FOV + s, d.fovDeg),
         )
     }
 

@@ -11,8 +11,8 @@ import kotlin.math.tan
  * kameradan ışın çıkar, [yawDeg] kadar araç arkasına, [pitchDeg] kadar yukarı (ufka) döndürülür, balık gözü modeliyle
  * ham kareye geri yansıtılır ve gerçek ayna gibi sağ-sol çevrilir. Çizim [CameraGlEngine] shader'ında (uMirror).
  *
- * Ayarlar iki taraf için ortaktır; sol kamerada arka görüntünün solunda, sağ kamerada sağında kaldığı için yön
- * tarafa göre çevrilir ([pack]).
+ * Her tarafın kendi ayarı var ([defaultFor]); sol kamerada arka görüntünün solunda, sağ kamerada sağında kaldığı
+ * için yaw yönü tarafa göre çevrilir ([pack]).
  *
  *  - [yawDeg]: arkaya dönüş (derece). 0 = kamera ekseni (dışarı-aşağı), büyüdükçe araç arkasına bakar.
  *  - [pitchDeg]: yukarı bakış (derece). Kameralar 360 için yere eğik; büyüdükçe ufka kalkar.
@@ -49,6 +49,15 @@ data class MirrorView(
         const val RADIUS = 620f
         /** Daire kenarındaki ışın açısı (rad), eşit uzaklık (equidistant) modeli; ~190° lens. */
         const val THETA_MAX = 1.66f
+
+        /**
+         * Taraf başına varsayılan: araçtaki kayıt videosunda ayar sayfasıyla elle ayarlandı (2026-12-15). Sol ve sağ
+         * kamera simetrik takılı değil, bu yüzden değerler farklı.
+         */
+        val LEFT_DEFAULT = MirrorView(yawDeg = 32, pitchDeg = 30, rollDeg = -9, fovDeg = 98)
+        val RIGHT_DEFAULT = MirrorView(yawDeg = 48, pitchDeg = 37, rollDeg = 18, fovDeg = 65)
+
+        fun defaultFor(side: TurnSide): MirrorView = if (side == TurnSide.LEFT) LEFT_DEFAULT else RIGHT_DEFAULT
 
         const val YAW_DEFAULT = 55
         const val YAW_MIN = 0
@@ -156,16 +165,16 @@ data class RearView(
     companion object {
         /** Pencere en/boy oranı (geniş şerit: plaka ve tampon kadraja girmez). */
         const val ASPECT = 2.4f
-        const val PITCH_DEFAULT = 30
+        const val PITCH_DEFAULT = 25
         const val PITCH_MIN = 0
         const val PITCH_MAX = 60
-        const val FOV_DEFAULT = 100
+        const val FOV_DEFAULT = 117
         const val FOV_MIN = 60
         const val FOV_MAX = 130
-        const val SIZE_DEFAULT = 26
+        const val SIZE_DEFAULT = 27
         const val SIZE_MIN = 18
         const val SIZE_MAX = 50
-        const val BOTTOM_DEFAULT = 3
+        const val BOTTOM_DEFAULT = 2
         const val BOTTOM_MAX = 30
     }
 }

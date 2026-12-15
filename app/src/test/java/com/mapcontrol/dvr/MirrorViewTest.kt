@@ -63,12 +63,24 @@ class MirrorViewTest {
         val b = MirrorView(MirrorView.YAW_MAX, MirrorView.PITCH_MIN, MirrorView.ROLL_MAX, MirrorView.FOV_MIN).pack(TurnSide.RIGHT)
         assertTrue(a.contentEquals(b))
     }
+
+    @Test fun sideDefaultsAreWithinRangesAndDiffer() {
+        for (side in TurnSide.values()) {
+            val d = MirrorView.defaultFor(side)
+            assertTrue(d.yawDeg in MirrorView.YAW_MIN..MirrorView.YAW_MAX)
+            assertTrue(d.pitchDeg in MirrorView.PITCH_MIN..MirrorView.PITCH_MAX)
+            assertTrue(d.rollDeg in MirrorView.ROLL_MIN..MirrorView.ROLL_MAX)
+            assertTrue(d.fovDeg in MirrorView.FOV_MIN..MirrorView.FOV_MAX)
+            assertNotNull(MirrorView.sourceUv(d.pack(side), 0.5f, 0.5f, 16f / 9f))
+        }
+        assertTrue(MirrorView.LEFT_DEFAULT != MirrorView.RIGHT_DEFAULT)
+    }
 }
 
 class RearViewTest {
 
     @Test fun windowSitsBottomCenter() {
-        val r = RearView().rect(1920, 720)
+        val r = RearView(sizePct = 26, bottomPct = 3).rect(1920, 720)
         assertEquals(499, r.w) // %26
         assertEquals((499 / RearView.ASPECT).toInt(), r.h)
         assertEquals((1920 - 499) / 2, r.x)

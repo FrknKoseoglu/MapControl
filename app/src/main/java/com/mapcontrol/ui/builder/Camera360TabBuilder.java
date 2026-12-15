@@ -1099,6 +1099,25 @@ public class Camera360TabBuilder {
                 com.mapcontrol.dvr.TurnCamera.INSTANCE.isFlat(context),
                 on -> com.mapcontrol.dvr.TurnCamera.INSTANCE.setFlat(context, on)));
 
+        // Ayna görünümü: açıkken düz görünümün yerine geçer; açı ayarları yalnızca açıkken görünür.
+        LinearLayout mirrorBox = buildTurnCamMirrorSection();
+        mirrorBox.setVisibility(com.mapcontrol.dvr.TurnCamera.INSTANCE.isMirror(context) ? View.VISIBLE : View.GONE);
+        View mirrorSpacer = new View(context);
+        mirrorSpacer.setLayoutParams(new LinearLayout.LayoutParams(dp(52), dp(1)));
+        LinearLayout mirrorRow = turnCamRow(mirrorSpacer, R.string.camera360_turn_cam_mirror,
+                R.string.camera360_turn_cam_mirror_note,
+                com.mapcontrol.dvr.TurnCamera.INSTANCE.isMirror(context),
+                on -> {
+                    com.mapcontrol.dvr.TurnCamera.INSTANCE.setMirror(context, on);
+                    mirrorBox.setVisibility(on ? View.VISIBLE : View.GONE);
+                });
+        LinearLayout.LayoutParams mirrorRowP = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        mirrorRowP.topMargin = dp(12);
+        extras.addView(mirrorRow, mirrorRowP);
+        extras.addView(mirrorBox, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
         View divider2 = new View(context);
         divider2.setBackgroundColor(themeColor(R.color.outline));
         LinearLayout.LayoutParams div2P = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1));
@@ -1190,6 +1209,70 @@ public class Camera360TabBuilder {
             bars[1].setProgress(cur[0].getPosYPct());
             bars[2].setProgress(cur[0].getSizePct() - com.mapcontrol.dvr.TurnCamLayout.SIZE_MIN);
             preview.run();
+        });
+        return box;
+    }
+
+    /**
+     * Ayna görünümü açıları ({@link com.mapcontrol.dvr.MirrorView}): arkaya bakış, yukarı bakış, yatay düzeltme,
+     * görüş açısı. İki taraf ortak (sağ aynalanır). Önizleme kartında kamera olmadığından etki gerçek kartta görülür:
+     * sinyal açıkken kaydırınca açık kart anında güncellenir.
+     */
+    private LinearLayout buildTurnCamMirrorSection() {
+        LinearLayout box = new LinearLayout(context);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(70), dp(4), dp(8), 0);
+
+        LinearLayout head = new LinearLayout(context);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        box.addView(head, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        TextView note = new TextView(context);
+        note.setText(R.string.camera360_turn_cam_mirror_tune_note);
+        note.setTextSize(13);
+        note.setTextColor(themeColor(R.color.textSecondaryCool));
+        head.addView(note, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView reset = new TextView(context);
+        reset.setText(R.string.camera360_turn_cam_reset);
+        reset.setTextSize(14);
+        UiStyles.setFontStyle(reset, Typeface.BOLD);
+        reset.setTextColor(themeColor(R.color.oemAccent));
+        reset.setPadding(dp(14), dp(8), dp(14), dp(8));
+        setPressableBackground(reset, roundRect(themeColor(R.color.surfaceCardInner), 14), 14);
+        head.addView(reset);
+
+        final com.mapcontrol.dvr.MirrorView[] cur = {com.mapcontrol.dvr.TurnCamera.INSTANCE.mirrorView(context)};
+        java.util.function.Consumer<com.mapcontrol.dvr.MirrorView> save = v -> {
+            cur[0] = v;
+            com.mapcontrol.dvr.TurnCamera.INSTANCE.setMirrorView(context, v);
+        };
+        Runnable none = () -> { };
+        java.util.function.IntFunction<String> deg = v -> v + "°";
+        final android.widget.SeekBar[] bars = new android.widget.SeekBar[4];
+        final TextView[] values = new TextView[4];
+        bars[0] = addTurnCamSlider(box, R.string.camera360_turn_cam_mirror_yaw, values, 0,
+                com.mapcontrol.dvr.MirrorView.YAW_MIN, com.mapcontrol.dvr.MirrorView.YAW_MAX, cur[0].getYawDeg(), deg,
+                v -> save.accept(new com.mapcontrol.dvr.MirrorView(v, cur[0].getPitchDeg(), cur[0].getRollDeg(), cur[0].getFovDeg())),
+                none);
+        bars[1] = addTurnCamSlider(box, R.string.camera360_turn_cam_mirror_pitch, values, 1,
+                com.mapcontrol.dvr.MirrorView.PITCH_MIN, com.mapcontrol.dvr.MirrorView.PITCH_MAX, cur[0].getPitchDeg(), deg,
+                v -> save.accept(new com.mapcontrol.dvr.MirrorView(cur[0].getYawDeg(), v, cur[0].getRollDeg(), cur[0].getFovDeg())),
+                none);
+        bars[2] = addTurnCamSlider(box, R.string.camera360_turn_cam_mirror_roll, values, 2,
+                com.mapcontrol.dvr.MirrorView.ROLL_MIN, com.mapcontrol.dvr.MirrorView.ROLL_MAX, cur[0].getRollDeg(), deg,
+                v -> save.accept(new com.mapcontrol.dvr.MirrorView(cur[0].getYawDeg(), cur[0].getPitchDeg(), v, cur[0].getFovDeg())),
+                none);
+        bars[3] = addTurnCamSlider(box, R.string.camera360_turn_cam_mirror_fov, values, 3,
+                com.mapcontrol.dvr.MirrorView.FOV_MIN, com.mapcontrol.dvr.MirrorView.FOV_MAX, cur[0].getFovDeg(), deg,
+                v -> save.accept(new com.mapcontrol.dvr.MirrorView(cur[0].getYawDeg(), cur[0].getPitchDeg(), cur[0].getRollDeg(), v)),
+                none);
+        reset.setOnClickListener(v -> {
+            save.accept(new com.mapcontrol.dvr.MirrorView());
+            bars[0].setProgress(cur[0].getYawDeg() - com.mapcontrol.dvr.MirrorView.YAW_MIN);
+            bars[1].setProgress(cur[0].getPitchDeg() - com.mapcontrol.dvr.MirrorView.PITCH_MIN);
+            bars[2].setProgress(cur[0].getRollDeg() - com.mapcontrol.dvr.MirrorView.ROLL_MIN);
+            bars[3].setProgress(cur[0].getFovDeg() - com.mapcontrol.dvr.MirrorView.FOV_MIN);
         });
         return box;
     }

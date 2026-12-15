@@ -175,6 +175,7 @@ public final class DvrController {
     private int auxH;
     private int auxCam;
     private float auxDewarp;
+    private float[] auxView;
     private Integer bigCam;
     private Float dewarp;
     private Integer powerMode;
@@ -259,7 +260,7 @@ public final class DvrController {
                     s.setPreviewSurface(previewSurface, previewW, previewH);
                 }
                 if (auxSurface != null && auxSurface.isValid()) {
-                    s.setAuxOutput(auxSurface, auxW, auxH, auxCam, auxDewarp);
+                    s.setAuxOutput(auxSurface, auxW, auxH, auxCam, auxDewarp, auxView);
                 }
                 for (String tag : hubTags) s.acquireHub(tag);
             }
@@ -980,6 +981,11 @@ public final class DvrController {
 
     /** Yardimci cikis yuzeyi; dondurulen token {@link #clearAuxOutput} ile kullanilir. */
     public int setAuxOutput(Surface surface, int w, int h, int cam, float dewarpStrength) {
+        return setAuxOutput(surface, w, h, cam, dewarpStrength, null);
+    }
+
+    /** view: {@link MirrorView#pack} verilirse ayna gorunumu (dewarpStrength yok sayilir); null ise eski davranis. */
+    public int setAuxOutput(Surface surface, int w, int h, int cam, float dewarpStrength, float[] view) {
         int token = auxTokens.incrementAndGet();
         synchronized (replayLock) {
             auxSurface = surface;
@@ -987,8 +993,9 @@ public final class DvrController {
             auxH = h;
             auxCam = cam;
             auxDewarp = dewarpStrength;
+            auxView = view;
         }
-        call(s -> s.setAuxOutput(surface, w, h, cam, dewarpStrength));
+        call(s -> s.setAuxOutput(surface, w, h, cam, dewarpStrength, view));
         return token;
     }
 

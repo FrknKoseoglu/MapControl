@@ -471,6 +471,13 @@
     <string name="camera360_turn_cam_starting">Kamera açılıyor…</string>
     <string name="camera360_turn_cam_flat">Düz görünüm</string>
     <string name="camera360_turn_cam_flat_note">Yan kameradaki balık gözü etkisini azaltır. Biraz daha fazla işlemci kullanır.</string>
+    <string name="camera360_turn_cam_mirror">Ayna görünümü</string>
+    <string name="camera360_turn_cam_mirror_note">Yan kamerayı dış dikiz aynası gibi, düz ve arkaya bakan gösterir. Açıkken düz görünümün yerine geçer.</string>
+    <string name="camera360_turn_cam_mirror_tune_note">Değişikliği canlı görmek için park hâlindeyken sinyali aç.</string>
+    <string name="camera360_turn_cam_mirror_yaw">Arkaya bakış</string>
+    <string name="camera360_turn_cam_mirror_pitch">Yukarı bakış</string>
+    <string name="camera360_turn_cam_mirror_roll">Yatay düzeltme</string>
+    <string name="camera360_turn_cam_mirror_fov">Görüş açısı</string>
     <string name="camera360_turn_cam_preview">ÖNİZLEME</string>
     <string name="camera360_turn_cam_layout">Kart konumu ve boyutu</string>
     <string name="camera360_turn_cam_layout_note">Sol ve sağ kart birbirinin aynasıdır. Ayarlarken göstergede önizleme görünür, sinyal kamerası açılmaz.</string>

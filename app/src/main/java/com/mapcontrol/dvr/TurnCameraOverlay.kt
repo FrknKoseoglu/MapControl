@@ -85,7 +85,7 @@ internal class TurnCameraOverlay(private val app: Context, private val demo: Boo
             val s = side
             val surf = surface
             if (!demo && s != null && surf != null) {
-                auxToken = dvr.setAuxOutput(surf, BUF_W, BUF_H, s.cam, TurnCamera.dewarp(app))
+                auxToken = bindAux(surf, s)
             }
         }
         if (root == null && !build()) return false
@@ -142,6 +142,18 @@ internal class TurnCameraOverlay(private val app: Context, private val demo: Boo
         side?.let { place(it) }
     }
 
+    /** Motoru [s] kamerasına bağlar: ayna görünümü açıksa onun değerleriyle, değilse düz görünüm gücüyle. */
+    private fun bindAux(surf: Surface, s: TurnSide): Int =
+        dvr.setAuxOutput(surf, BUF_W, BUF_H, s.cam, TurnCamera.dewarp(app), TurnCamera.mirrorPack(app, s))
+
+    /** Görünüm ayarı (düz / ayna / ayna açıları) değişti: açık kart yeni değerlerle çizilsin (ayar canlı izlenir). */
+    fun refreshView() {
+        if (demo || closing) return
+        val s = side ?: return
+        val surf = surface ?: return
+        auxToken = bindAux(surf, s)
+    }
+
     /** Kartı [s] tarafına görünmez yerleştirir, kamerayı değiştirir ve ilk kareyi bekler (önizlemede hemen girer). */
     private fun switchTo(s: TurnSide) {
         val c = card ?: return
@@ -158,7 +170,7 @@ internal class TurnCameraOverlay(private val app: Context, private val demo: Boo
             reveal()
             return
         }
-        surface?.let { auxToken = dvr.setAuxOutput(it, BUF_W, BUF_H, s.cam, TurnCamera.dewarp(app)) }
+        surface?.let { auxToken = bindAux(it, s) }
         revealPending = true
         main.removeCallbacks(revealFallback)
         main.postDelayed(revealFallback, REVEAL_FALLBACK_MS)
@@ -456,7 +468,7 @@ internal class TurnCameraOverlay(private val app: Context, private val demo: Boo
             st.setDefaultBufferSize(BUF_W, BUF_H)
             val s = Surface(st)
             surface = s
-            side?.let { auxToken = dvr.setAuxOutput(s, BUF_W, BUF_H, it.cam, TurnCamera.dewarp(app)) }
+            side?.let { auxToken = bindAux(s, it) }
         }
 
         override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {

@@ -446,6 +446,13 @@
     <string name="camera360_turn_cam_starting">Camera starting…</string>
     <string name="camera360_turn_cam_flat">Flat view</string>
     <string name="camera360_turn_cam_flat_note">Reduces the fisheye look of the side camera. Uses a little more CPU.</string>
+    <string name="camera360_turn_cam_mirror">Mirror view</string>
+    <string name="camera360_turn_cam_mirror_note">Shows the side camera like the outside mirror: flat and looking back. Replaces flat view when on.</string>
+    <string name="camera360_turn_cam_mirror_tune_note">Turn the signal on while parked to see changes live.</string>
+    <string name="camera360_turn_cam_mirror_yaw">Look back</string>
+    <string name="camera360_turn_cam_mirror_pitch">Look up</string>
+    <string name="camera360_turn_cam_mirror_roll">Level</string>
+    <string name="camera360_turn_cam_mirror_fov">Field of view</string>
     <string name="camera360_turn_cam_preview">PREVIEW</string>
     <string name="camera360_turn_cam_layout">Card position and size</string>
     <string name="camera360_turn_cam_layout_note">Left and right cards mirror each other. While you adjust, a preview appears on the cluster and the turn camera stays off.</string>

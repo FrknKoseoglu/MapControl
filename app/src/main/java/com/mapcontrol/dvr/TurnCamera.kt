@@ -202,6 +202,8 @@ object TurnCamera {
         when (key) {
             KEY_ENABLED -> apply(p.getBoolean(KEY_ENABLED, false))
             KEY_EDGE, KEY_POS_Y, KEY_SIZE -> app?.let { c -> main.post { onLayoutChanged(c) } }
+            KEY_FLAT, KEY_MIRROR, KEY_MIRROR_YAW, KEY_MIRROR_PITCH, KEY_MIRROR_ROLL, KEY_MIRROR_FOV ->
+                main.post { overlay?.refreshView() }
         }
     }
 
@@ -285,6 +287,40 @@ object TurnCamera {
 
     /** Motora verilecek düzeltme değeri. */
     fun dewarp(context: Context): Float = if (isFlat(context)) FLAT_STRENGTH else 0f
+
+    // --- Ayna görünümü ([MirrorView]): açıkken düz görünümün yerine geçer. ---
+
+    /** Kamera 360 > "Ayna görünümü": yan kamera dış dikiz aynası gibi, düz ve arkaya bakan görünür. */
+    const val KEY_MIRROR = "turnCamMirror"
+    const val KEY_MIRROR_YAW = "turnCamMirrorYaw"
+    const val KEY_MIRROR_PITCH = "turnCamMirrorPitch"
+    const val KEY_MIRROR_ROLL = "turnCamMirrorRoll"
+    const val KEY_MIRROR_FOV = "turnCamMirrorFov"
+
+    fun isMirror(context: Context): Boolean = prefs(context).getBoolean(KEY_MIRROR, false)
+
+    fun setMirror(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(KEY_MIRROR, on).apply()
+    }
+
+    fun mirrorView(context: Context): MirrorView {
+        val p = prefs(context)
+        return MirrorView(
+            p.getInt(KEY_MIRROR_YAW, MirrorView.YAW_DEFAULT),
+            p.getInt(KEY_MIRROR_PITCH, MirrorView.PITCH_DEFAULT),
+            p.getInt(KEY_MIRROR_ROLL, MirrorView.ROLL_DEFAULT),
+            p.getInt(KEY_MIRROR_FOV, MirrorView.FOV_DEFAULT),
+        )
+    }
+
+    fun setMirrorView(context: Context, v: MirrorView) {
+        prefs(context).edit().putInt(KEY_MIRROR_YAW, v.yawDeg).putInt(KEY_MIRROR_PITCH, v.pitchDeg)
+            .putInt(KEY_MIRROR_ROLL, v.rollDeg).putInt(KEY_MIRROR_FOV, v.fovDeg).apply()
+    }
+
+    /** Motora verilecek ayna değerleri; ayna kapalıysa null (düz görünüm / ham). */
+    fun mirrorPack(context: Context, side: TurnSide): FloatArray? =
+        if (isMirror(context)) mirrorView(context).pack(side) else null
 
     fun setEnabled(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean(KEY_ENABLED, on).apply()

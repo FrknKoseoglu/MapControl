@@ -1,0 +1,66 @@
+package com.mapcontrol.dvr
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MirrorViewTest {
+
+    private val aspect = 640f / 400f
+
+    private fun uv(v: MirrorView, side: TurnSide, u: Float, w: Float): Pair<Float, Float> {
+        val p = MirrorView.sourceUv(v.pack(side), u, w, aspect)
+        assertNotNull(p)
+        return p!!
+    }
+
+    @Test fun noRotationLooksAtLensCenter() {
+        val p = uv(MirrorView(0, 0, 0, 70), TurnSide.RIGHT, 0.5f, 0.5f)
+        assertEquals(MirrorView.CENTER_X / MirrorView.FRAME_W, p.first, 1e-4f)
+        assertEquals(MirrorView.CENTER_Y / MirrorView.FRAME_H, p.second, 1e-4f)
+    }
+
+    /** Beklenen değerler bağımsız Python prototipinden (mirror_view.py, videoda denenen ayar). */
+    @Test fun defaultsMatchPrototype() {
+        val v = MirrorView()
+        val cases = listOf(
+            Triple(TurnSide.LEFT, 0.5f to 0.5f, 0.20318f to 0.39140f),
+            Triple(TurnSide.LEFT, 0.1f to 0.2f, 0.33569f to 0.18649f),
+            Triple(TurnSide.LEFT, 0.9f to 0.8f, 0.11963f to 0.66940f),
+            Triple(TurnSide.RIGHT, 0.5f to 0.5f, 0.77642f to 0.26249f),
+            Triple(TurnSide.RIGHT, 0.1f to 0.2f, 0.93617f to 0.20780f),
+            Triple(TurnSide.RIGHT, 0.9f to 0.8f, 0.62132f to 0.34009f),
+        )
+        for ((side, out, src) in cases) {
+            val p = uv(v, side, out.first, out.second)
+            assertEquals("$side $out x", src.first, p.first, 1e-3f)
+            assertEquals("$side $out y", src.second, p.second, 1e-3f)
+        }
+    }
+
+    @Test fun leftLooksTowardImageLeftRightTowardImageRight() {
+        val v = MirrorView(60, 0, 0, 60)
+        assertTrue(uv(v, TurnSide.LEFT, 0.5f, 0.5f).first < 0.5f)
+        assertTrue(uv(v, TurnSide.RIGHT, 0.5f, 0.5f).first > 0.5f)
+    }
+
+    @Test fun mirrorFlipsHorizontally() {
+        // Döndürme yokken çıkışın solu kaynağın sağından gelir (ayna).
+        val v = MirrorView(0, 0, 0, 70)
+        assertTrue(uv(v, TurnSide.RIGHT, 0.1f, 0.5f).first > 0.5f)
+    }
+
+    @Test fun outsideLensIsNull() {
+        // Lens yarı açısının (95°) ötesine bakan ışın: kenarda siyah.
+        val p = MirrorView(90, 0, 0, MirrorView.FOV_MAX).pack(TurnSide.RIGHT)
+        assertNull(MirrorView.sourceUv(p, 0.0f, 0.5f, aspect))
+    }
+
+    @Test fun valuesAreClamped() {
+        val a = MirrorView(500, -50, 99, 5).pack(TurnSide.RIGHT)
+        val b = MirrorView(MirrorView.YAW_MAX, MirrorView.PITCH_MIN, MirrorView.ROLL_MAX, MirrorView.FOV_MIN).pack(TurnSide.RIGHT)
+        assertTrue(a.contentEquals(b))
+    }
+}

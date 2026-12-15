@@ -84,9 +84,24 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
                 "uniform float uThetaMax;\n" +    // lens yari acisi (rad)
                 "uniform vec2 uSrcSize;\n" +      // kaynak kare W,H (piksel)
                 "uniform float uUyvy;\n" +        // 1: kaynak UYVY (U Y0 V Y1), 0: YUYV
+                // Ayna gorunumu (MirrorView.pack): sanal duz kamera -> balik gozu
+                "uniform float uMirror;\n" +      // 1: ayna gorunumu (uDewarp yok sayilir)
+                "uniform mat3 uRot;\n" +          // sanal kameradan balik gozune dondurme
+                "uniform vec4 uMir1;\n" +         // tan(yari yatay aci), -, merkez uv x, y
+                "uniform vec4 uMir2;\n" +         // yaricap uv x, y, lens yari acisi, sag-sol cevirme
                 "void main(){\n" +
                 "  vec2 uv = vUv;\n" +
-                "  if (uDewarp > 0.001) {\n" +
+                "  if (uMirror > 0.5) {\n" +
+                "    vec2 p = uv * 2.0 - 1.0;\n" +
+                "    if (uMir2.w > 0.5) p.x = -p.x;\n" +
+                "    vec3 d = normalize(uRot * vec3(p.x * uMir1.x, p.y * uMir1.x / uAspect, 1.0));\n" +
+                "    float th = acos(clamp(d.z, -1.0, 1.0));\n" +
+                "    float l = length(d.xy);\n" +
+                "    vec2 dir = l > 0.00001 ? d.xy / l : vec2(0.0, 0.0);\n" +
+                "    float rr = th / uMir2.z;\n" +
+                "    uv = vec2(uMir1.z + dir.x * rr * uMir2.x, uMir1.w + dir.y * rr * uMir2.y);\n" +
+                "    if (th > uMir2.z) uv = vec2(-1.0, -1.0);\n" +
+                "  } else if (uDewarp > 0.001) {\n
                 "    vec2 p = uv * 2.0 - 1.0;\n" +
                 "    p.x *= uAspect;\n" +
                 "    float r = length(p);\n" +
@@ -224,6 +239,8 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
     private int auxCam = -1;
     /** Ikinci cikista balikgozu duzeltmesi (0 = ham, 1 = tam); 0'dan buyukse kamera tam cozunurlukte kopyalanir. */
     private float auxDewarp;
+    /** Ayna gorunumu ({@link MirrorView#pack}); null ise auxDewarp. */
+    private float[] auxView;
     private boolean auxChanged;
     /** auxCam'de son cizimden beri yeni kare var. */
     private boolean auxDirty;
@@ -382,6 +399,11 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
      * yalnizca kamera degisebilir. Kapatmak icin {@link #clearAuxOutput}.
      */
     public void setAuxOutput(Surface surface, int width, int height, int cam, float dewarp) {
+        setAuxOutput(surface, width, height, cam, dewarp, null);
+    }
+
+    /** view: {@link MirrorView#pack} verilirse aux cikisi ayna gorunumuyle cizilir (dewarp yok sayilir). */
+    public void setAuxOutput(Surface surface, int width, int height, int cam, float dewarp, float[] view) {
         if (surface == null || cam < 0 || cam >= CAM_COUNT) {
             clearAuxOutput();
             return;
@@ -393,6 +415,7 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
             auxH = Math.max(1, height);
             auxCam = cam;
             auxDewarp = Math.max(0f, Math.min(1f, dewarp));
+            auxView = view != null && view.length >= MirrorView.PACK_SIZE ? view.clone() : null;
             auxDirty = true;
             ensureThreadLocked();
             lock.notifyAll();
@@ -645,6 +668,7 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
             int ah;
             int acam;
             float adw;
+            float[] aview;
             CountDownLatch auxRel;
             synchronized (lock) {
                 while (true) {
@@ -708,6 +732,7 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
                 ah = auxH;
                 acam = auxCam;
                 adw = auxDewarp;
+                aview = auxView;
                 auxDue = auxSurf != null && (auxDirty || acam != auxDrawCam || auxChange);
                 auxDirty = false;
                 auxRel = auxReleased;
@@ -752,7 +777,8 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
             boolean drew = false;
             try {
                 // Duzeltme ortayi buyutur: yarim kopya bulaniklasir, tam kopya istenir.
-                updateDemand(previewOn, auxSurf != null ? acam : -1, adw > 0f ? Integer.MAX_VALUE : ah);
+                updateDemand(previewOn, auxSurf != null ? acam : -1,
+                        adw > 0f || aview != null ? Integer.MAX_VALUE : ah);
                 // Dokular her turda guncellenir (sifir kopyada eski kare boylece iade edilir);
                 // onizleme ise yalnizca toplanan kareler hazir olunca cizilir.
                 updateTextures();
@@ -762,7 +788,7 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
                     if (drew) previewDraws++;
                 }
                 if (auxDue && auxEgl != EGL14.EGL_NO_SURFACE) {
-                    drew |= drawAux(acam, adw);
+                    drew |= drawAux(acam, adw, aview);
                 }
                 drawErrors = 0;
             } catch (RuntimeException e) {
@@ -904,7 +930,7 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
      * HIC cizilmez: yuzeyde son gercek kare kalir, gri ara kare (titreme) gosterilmez; tuketici her guncellemeyi
      * gercek goruntu sayar ({@link TurnCameraOverlay}).
      */
-    private boolean drawAux(int cam, float dw) {
+    private boolean drawAux(int cam, float dw, float[] view) {
         if (drawTex[cam] == 0) {
             return false;
         }
@@ -915,7 +941,7 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
         GLES20.glViewport(0, 0, auxViewW, auxViewH);
         GLES20.glClearColor(0f, 0f, 0f, 1f);
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
-        drawCam(cam, -1f, -1f, 1f, 1f, (float) auxViewW / auxViewH, dw);
+        drawCam(cam, -1f, -1f, 1f, 1f, (float) auxViewW / auxViewH, dw, view);
         auxDrawCam = cam;
         if (!egl.swap(auxEgl)) {
             dropAuxSurface();
@@ -1202,6 +1228,11 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
     }
 
     private void drawCam(int cam, float x0, float y0, float x1, float y1, float aspect, float dw) {
+        drawCam(cam, x0, y0, x1, y1, aspect, dw, null);
+    }
+
+    /** view: {@link MirrorView#pack} (ayna gorunumu) ya da null. */
+    private void drawCam(int cam, float x0, float y0, float x1, float y1, float aspect, float dw, float[] view) {
         int tex = drawTex[cam];
         if (tex == 0) {
             drawSolid(x0, y0, x1, y1, 0.07f, 0.07f, 0.08f);
@@ -1220,6 +1251,13 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
         int srcH = drawSrcH[cam] > 0 ? drawSrcH[cam] : HabNative.FRAME_HEIGHT;
         GLES20.glUniform2f(p.uSrcSize, srcW, srcH);
         GLES20.glUniform1f(p.uUyvy, drawUyvy[cam]);
+        boolean mirror = view != null && view.length >= MirrorView.PACK_SIZE;
+        GLES20.glUniform1f(p.uMirror, mirror ? 1f : 0f);
+        if (mirror) {
+            GLES20.glUniformMatrix3fv(p.uRot, 1, false, view, 0);
+            GLES20.glUniform4f(p.uMir1, view[9], 0f, view[10], view[11]);
+            GLES20.glUniform4f(p.uMir2, view[12], view[13], view[14], view[15]);
+        }
         drawQuad(p.aPos, p.aUv, x0, y0, x1, y1);
     }
 
@@ -1322,6 +1360,10 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
         final int uThetaMax;
         final int uSrcSize;
         final int uUyvy;
+        final int uMirror;
+        final int uRot;
+        final int uMir1;
+        final int uMir2;
 
         CamProgram(int id, int target) {
             this.id = id;
@@ -1335,6 +1377,10 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
             uThetaMax = GLES20.glGetUniformLocation(id, "uThetaMax");
             uSrcSize = GLES20.glGetUniformLocation(id, "uSrcSize");
             uUyvy = GLES20.glGetUniformLocation(id, "uUyvy");
+            uMirror = GLES20.glGetUniformLocation(id, "uMirror");
+            uRot = GLES20.glGetUniformLocation(id, "uRot");
+            uMir1 = GLES20.glGetUniformLocation(id, "uMir1");
+            uMir2 = GLES20.glGetUniformLocation(id, "uMir2");
         }
     }
 

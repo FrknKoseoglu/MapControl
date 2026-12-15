@@ -69,9 +69,9 @@ class RearViewTest {
 
     @Test fun windowSitsBottomCenter() {
         val r = RearView().rect(1920, 720)
-        assertEquals(576, r.w) // %30
-        assertEquals((576 / RearView.ASPECT).toInt(), r.h)
-        assertEquals((1920 - 576) / 2, r.x)
+        assertEquals(499, r.w) // %26
+        assertEquals((499 / RearView.ASPECT).toInt(), r.h)
+        assertEquals((1920 - 499) / 2, r.x)
         assertEquals((720 - r.h - 720 * 3 / 100f).toInt(), r.y)
     }
 

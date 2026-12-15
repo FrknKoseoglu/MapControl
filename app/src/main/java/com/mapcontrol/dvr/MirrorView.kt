@@ -162,7 +162,7 @@ data class RearView(
         const val FOV_DEFAULT = 100
         const val FOV_MIN = 60
         const val FOV_MAX = 130
-        const val SIZE_DEFAULT = 30
+        const val SIZE_DEFAULT = 26
         const val SIZE_MIN = 18
         const val SIZE_MAX = 50
         const val BOTTOM_DEFAULT = 3

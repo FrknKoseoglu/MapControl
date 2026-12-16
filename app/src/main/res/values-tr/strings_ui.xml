@@ -759,6 +759,8 @@
     <string name="climate_auto_title">Konfor otomasyonu</string>
     <string name="climate_auto_subtitle">Araç termometresindeki dış ortam sıcaklığı seçtiğiniz eşiğe ulaşınca koltuk ısıtma, koltuk soğutma ve direksiyon ısıtma otomatik açılır.</string>
     <string name="climate_auto_master">Otomasyonu çalıştır</string>
+    <string name="climate_auto_key_off_fan">Tuş kapanınca fanı da kapat</string>
+    <string name="climate_auto_key_off_fan_desc">Klimayı buğu çözücü ya da A/C tuşu açtıysa, o tuşu kapatınca fan da kapanır</string>
     <string name="climate_auto_master_off">Kapalı</string>
     <string name="climate_auto_master_on">Açık</string>
     <string name="climate_auto_status_disconnected">Araç termometresi bağlı değil</string>

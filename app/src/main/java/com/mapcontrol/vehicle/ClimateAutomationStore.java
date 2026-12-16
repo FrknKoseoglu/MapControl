@@ -38,6 +38,7 @@ public final class ClimateAutomationStore {
     private static final String WINDSHIELD_HEAT_ONLY_KEY = "climateAuto_windshield_heat_only";
     private static final String REARM_COOLDOWN_KEY = "climateAuto_rearm_cooldown_min";
     private static final String RUNTIME_LAST_RUN_PREFIX = "climateRuntime_last_run_ms_";
+    private static final String KEY_OFF_FAN_KEY = "climateAuto_key_off_fan";
 
     public static final class Rule {
         public boolean enabled;
@@ -87,6 +88,18 @@ public final class ClimateAutomationStore {
 
     public static void clearLastRuleRunAtMs(SharedPreferences prefs, String id) {
         prefs.edit().remove(RUNTIME_LAST_RUN_PREFIX + id).apply();
+    }
+
+    /**
+     * Buğu çözücü / A/C tuşu kapanınca, o tuşun açtığı klima gücünü (fanı) da kapat. Varsayılan açık; otomasyon ana
+     * anahtarından bağımsızdır (bkz. {@link ClimateAutoOffPolicy}).
+     */
+    public static boolean isKeyOffFan(SharedPreferences prefs) {
+        return prefs.getBoolean(KEY_OFF_FAN_KEY, true);
+    }
+
+    public static void setKeyOffFan(SharedPreferences prefs, boolean enabled) {
+        prefs.edit().putBoolean(KEY_OFF_FAN_KEY, enabled).apply();
     }
 
     public static boolean usesHeatLevel(String id) {

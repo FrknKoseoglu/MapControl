@@ -399,6 +399,48 @@ public class ClimateAutomationTabBuilder implements ClimateAutomationEngine.List
         masterCard.addView(cooldownSeekRef[0]);
         refreshCooldownUi.run();
 
+        // Buğu çözücü / A/C kapanınca onların açtığı fanı da kapat (otomasyon anahtarından bağımsız).
+        View keyOffDivider = new View(context);
+        keyOffDivider.setBackgroundColor(UiStyles.color(context, R.color.automationCardStroke));
+        LinearLayout.LayoutParams keyOffDivLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(1, density));
+        keyOffDivLp.topMargin = dp(12, density);
+        keyOffDivLp.bottomMargin = dp(12, density);
+        masterCard.addView(keyOffDivider, keyOffDivLp);
+
+        LinearLayout keyOffRow = new LinearLayout(context);
+        keyOffRow.setOrientation(LinearLayout.HORIZONTAL);
+        keyOffRow.setGravity(Gravity.CENTER_VERTICAL);
+        masterCard.addView(keyOffRow, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout keyOffText = new LinearLayout(context);
+        keyOffText.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams keyOffTextLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        keyOffTextLp.rightMargin = dp(12, density);
+        keyOffRow.addView(keyOffText, keyOffTextLp);
+        TextView keyOffTitle = new TextView(context);
+        keyOffTitle.setText(R.string.climate_auto_key_off_fan);
+        UiStyles.setTextSize(keyOffTitle, R.dimen.text_size_small);
+        UiStyles.setFontStyle(keyOffTitle, Typeface.BOLD);
+        keyOffTitle.setTextColor(UiStyles.color(context, R.color.automationText));
+        keyOffText.addView(keyOffTitle);
+        TextView keyOffDesc = new TextView(context);
+        keyOffDesc.setText(R.string.climate_auto_key_off_fan_desc);
+        UiStyles.setTextSize(keyOffDesc, R.dimen.text_size_small);
+        keyOffDesc.setTextColor(UiStyles.color(context, R.color.textSecondaryCool));
+        LinearLayout.LayoutParams keyOffDescLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        keyOffDescLp.topMargin = dp(6, density);
+        keyOffText.addView(keyOffDesc, keyOffDescLp);
+        android.widget.CompoundButton keyOffSwitch = UiStyles.createLargeSwitch(context);
+        keyOffSwitch.setChecked(ClimateAutomationStore.isKeyOffFan(prefs));
+        keyOffRow.addView(keyOffSwitch, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        UiStyles.makeToggleRow(keyOffRow, keyOffSwitch);
+        keyOffSwitch.setOnCheckedChangeListener((button, enabled) ->
+                ClimateAutomationStore.setKeyOffFan(prefs, enabled));
+
         root.addView(buildDualSeatCard(
                 R.string.climate_auto_driver_section,
                 ClimateAutomationStore.DRIVER_HEAT, R.string.climate_auto_driver_heat, R.drawable.ic_climate_seat_heat,

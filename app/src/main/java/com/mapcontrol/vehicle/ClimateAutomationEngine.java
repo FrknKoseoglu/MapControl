@@ -122,6 +122,12 @@ public final class ClimateAutomationEngine {
             HvacID.ID_AC_WORKING,
             HvacID.ID_AC_AUTO_STATE
     };
+    /** Yoklamada da okunan tuş/güç değerleri (bildirim kaçarsa kenar yine görülsün). */
+    private static final int[] AUTO_OFF_POLL_IDS = {
+            HvacID.ID_AC_WORKING,
+            HvacID.ID_AC_MAX_FRONT_DEFOREST,
+            HvacID.ID_AC_STATE
+    };
     private static final int[] SETTING_IDS = {
             CarSettingID.ID_CAR_DRIVER_SEAT_HEAT,
             CarSettingID.ID_CAR_COPILOT_SEAT_HEAT,
@@ -167,6 +173,20 @@ public final class ClimateAutomationEngine {
     private final Map<String, Long> ruleActivatedAtMs = new ConcurrentHashMap<>();
     private final Map<String, Long> ruleEnabledAtMs = new ConcurrentHashMap<>();
     private final ScheduledExecutorService io = Executors.newSingleThreadScheduledExecutor();
+    private final ClimateAutoOff autoOff = new ClimateAutoOff(new ClimateAutoOff.Actions() {
+        @Override
+        public boolean enabled() {
+            return ClimateAutomationStore.isKeyOffFan(prefs);
+        }
+
+        @Override
+        public void schedulePowerOff(String reason, long delayMs) {
+            try {
+                io.schedule(() -> powerOffAfterKey(reason), delayMs, TimeUnit.MILLISECONDS);
+            } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            }
+        }
+    });
 
     private volatile boolean started;
     private volatile boolean callbacksRegistered;
@@ -216,8 +236,12 @@ public final class ClimateAutomationEngine {
                 }
                 return;
             }
+            long receivedAt = SystemClock.elapsedRealtime();
             try {
-                io.execute(() -> onComfortSignalNotify(MODULE_HVAC, itemId, raw));
+                io.execute(() -> {
+                    autoOff.onHvac(receivedAt, itemId, raw);
+                    onComfortSignalNotify(MODULE_HVAC, itemId, raw);
+                });
             } catch (java.util.concurrent.RejectedExecutionException ignored) {
             }
         }
@@ -338,6 +362,7 @@ public final class ClimateAutomationEngine {
                         carPowerSignalSeen = false;
                         engineStateSignalSeen = false;
                         callbacksRegistered = false;
+                        autoOff.reset();
                         firedThisDrive.clear();
                         appliedThisDrive.clear();
                         confirmedActive.clear();
@@ -892,6 +917,37 @@ public final class ClimateAutomationEngine {
             logOutsideFahrenheit(fahrenheitItems[0], "poll");
         }
         refreshPowerModeFromBus(proxy);
+        long polledAt = SystemClock.elapsedRealtime();
+        for (int id : AUTO_OFF_POLL_IDS) {
+            int[] v = proxy.getItemValues(MODULE_HVAC, id);
+            if (v != null && v.length > 0) {
+                autoOff.onHvac(polledAt, id, v[0]);
+            }
+        }
+    }
+
+    /**
+     * Buğu çözücü / A/C kapandı ve klimayı o tuş açmıştı: güç hâlâ açıksa kapat (OEM güç düğmesiyle aynı tek yazma,
+     * 18 ← 2). ECU gücü kendisi kapattıysa ya da okunamıyorsa hiçbir şey yazılmaz.
+     */
+    private void powerOffAfterKey(String reason) {
+        try {
+            if (!ClimateAutomationStore.isKeyOffFan(prefs) || !isConnected()) {
+                return;
+            }
+            CarInfoProxy proxy = CarInfoProxy.getInstance();
+            int[] power = proxy.getItemValues(MODULE_HVAC, HvacID.ID_AC_WORKING);
+            if (power == null || power.length == 0 || !ClimateAutoOffPolicy.isOn(power[0])) {
+                Log.i(TAG, "auto-off skip reason=" + reason + " power=" + (power == null || power.length == 0 ? "null" : power[0]));
+                return;
+            }
+            proxy.sendItemValue(MODULE_HVAC, HvacID.ID_AC_WORKING, 2);
+            log(reason.equals("defrost")
+                    ? "Buğu çözücü kapandı; onunla açılan klima/fan da kapatıldı"
+                    : "Klima (A/C) kapandı; onunla açılan fan da kapatıldı");
+        } catch (Throwable t) {
+            Log.w(TAG, "auto-off failed", t);
+        }
     }
 
     private void refreshPowerModeFromBus() {

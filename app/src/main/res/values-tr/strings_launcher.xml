@@ -254,4 +254,12 @@
     <string name="launcher_sport_close_oem_dialog">Sürüş modu penceresini kapat</string>
     <string name="launcher_media_open_app">%1$s uygulamasını aç</string>
     <string name="launcher_media_open_failed">Uygulama açılamadı</string>
+    <string name="launcher_embedded_apps">Alt çubukla açılan uygulamalar</string>
+    <string name="launcher_embedded_apps_none">Seçili uygulama yok</string>
+    <plurals name="launcher_embedded_apps_count">
+        <item quantity="one">%d uygulama seçili</item>
+        <item quantity="other">%d uygulama seçili</item>
+    </plurals>
+    <string name="launcher_embedded_apps_help">Seçili bir uygulama öndeyken bu alt çubuk aracın çubuğunun yerine ekranın altında kalır; uygulama launcher\'ın içinde açılmış gibi görünür. Seçmek ya da kaldırmak için uygulamaya dokunun.</string>
+    <string name="launcher_embedded_apps_needs_service">Bunun için erişilebilirlik hizmeti (Global Back Service) açık olmalı. MapControl ayarlarından açın, sonra uygulamaları burada seçin.</string>
 </resources>

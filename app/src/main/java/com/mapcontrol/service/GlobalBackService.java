@@ -93,6 +93,9 @@ public class GlobalBackService extends AccessibilityService {
         if (event != null && event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             com.mapcontrol.launcher.HomeKey.onWindowStateChanged(
                     this, event.getPackageName(), event.getClassName(), event.getWindowId());
+            // Seçili uygulama öndeyken launcher alt çubuğu katmanı (Ayarlar > Alt çubukla açılan uygulamalar).
+            com.mapcontrol.launcher.EmbeddedBarOverlay.onWindowStateChanged(
+                    this, event.getPackageName(), event.getClassName(), event.getWindowId());
         }
         maybeScrapeYandexNav(event);
         InstallerConfirmClicker.onWindowEvent(this, event);
@@ -121,6 +124,7 @@ public class GlobalBackService extends AccessibilityService {
     public void onDestroy() {
         com.mapcontrol.util.DiagJournal.event("erisilebilirlik", "hizmet kapandi (onDestroy)");
         com.mapcontrol.launcher.HomeKey.onServiceDisconnected(this);
+        com.mapcontrol.launcher.EmbeddedBarOverlay.hide();
         InstallerConfirmClicker.disarm();
         stopYandexPoll();
         com.mapcontrol.nav.HudNavigationManager.get(this).onYandexSnapshot(YandexNavSnapshot.inactive());

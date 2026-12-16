@@ -260,7 +260,7 @@ object HomeKey {
      * Pencere listesinde [windowId] uygulama penceresi mi. Bulunamazsa (liste okunamadı, pencere kapandı, kimlik yok) uygulama
      * penceresi sayılır: önceki davranış korunur.
      */
-    private fun isAppWindow(service: AccessibilityService, windowId: Int): Boolean {
+    internal fun isAppWindow(service: AccessibilityService, windowId: Int): Boolean {
         if (windowId < 0) return true
         return try {
             val win = service.windows.firstOrNull { it.id == windowId } ?: return true

@@ -65,10 +65,13 @@ internal object MapLaunch {
      * Bizim ana ekranımız tam ekran (pencere modu 1) öne gelir; HOME rolü kapalıyken de açıkça adlandırılır. Ana ekran tuşu
      * yönlendirmesi ve açılış da bu yolu kullanır ([HomeKey]).
      */
-    fun launchHome(context: Context) {
+    @JvmOverloads
+    fun launchHome(context: Context, barAction: String? = null) {
         try {
             val intent = Intent(context, HomeLauncherActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            // Alt çubuk katmanından ([EmbeddedBarOverlay]): launcher açılınca tepsi ya da telefon sayfası açılır.
+            if (barAction != null) intent.putExtra(EmbeddedApps.EXTRA_BAR_ACTION, barAction)
             context.startActivity(intent, fullScreenOptions())
         } catch (e: RuntimeException) {
             Log.w(TAG, "launcher could not be opened: ${e.javaClass.simpleName}")

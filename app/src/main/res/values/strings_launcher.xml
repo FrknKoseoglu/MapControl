@@ -254,4 +254,12 @@
     <string name="launcher_sport_close_oem_dialog">Close drive mode popup</string>
     <string name="launcher_media_open_app">Open %1$s</string>
     <string name="launcher_media_open_failed">Could not open the app</string>
+    <string name="launcher_embedded_apps">Apps opened with the bottom bar</string>
+    <string name="launcher_embedded_apps_none">No app selected</string>
+    <plurals name="launcher_embedded_apps_count">
+        <item quantity="one">%d app selected</item>
+        <item quantity="other">%d apps selected</item>
+    </plurals>
+    <string name="launcher_embedded_apps_help">While a selected app is in front, this bottom bar stays at the bottom of the screen in place of the car\'s bar, so the app looks like it opened inside the launcher. Tap an app to select or remove it.</string>
+    <string name="launcher_embedded_apps_needs_service">The accessibility service (Global Back Service) must be on for this. Turn it on in MapControl settings, then select apps here.</string>
 </resources>

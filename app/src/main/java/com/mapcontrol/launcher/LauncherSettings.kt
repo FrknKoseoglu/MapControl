@@ -141,6 +141,13 @@ class LauncherSettings(private val activity: Activity, private val onEditHome: (
         addView(gap(activity, 12, vertical = true))
         addView(bottomBarSegments(d), fullWidth())
 
+        // Seçili uygulamalar öndeyken bu çubuk ekranın altında kalır (uygulama launcher'ın içinde açılmış gibi; EmbeddedBarOverlay).
+        addView(gap(activity, 12, vertical = true))
+        addView(rowText(R.drawable.ic_mdi_view_grid, activity.getString(R.string.launcher_embedded_apps), embeddedAppsHint()) {
+            d.dismiss()
+            EmbeddedAppsSheet.show(activity)
+        }, fullWidth())
+
         addView(gap(activity, 12, vertical = true))
         addView(autoDriveLayoutToggle(d), fullWidth())
         addView(gap(activity, 4, vertical = true))
@@ -617,6 +624,13 @@ class LauncherSettings(private val activity: Activity, private val onEditHome: (
         }
 
     private fun fullWidth() = sheetFullWidth()
+
+    /** "Alt çubukla açılan uygulamalar" satırının alt yazısı: kaç uygulama seçili. */
+    private fun embeddedAppsHint(): String {
+        val count = EmbeddedApps.load(activity).size
+        return if (count == 0) activity.getString(R.string.launcher_embedded_apps_none)
+        else activity.resources.getQuantityString(R.plurals.launcher_embedded_apps_count, count, count)
+    }
 
     /** Java yardımcısı senkron çalıştığı için arka planda açılır. */
     /** Launcher MapControl'ın dışında çalışıyorsa ve MapControl kuruluysa açılacak paket; yoksa null. */

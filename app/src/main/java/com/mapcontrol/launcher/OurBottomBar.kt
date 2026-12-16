@@ -54,7 +54,8 @@ internal data class ClimateReadout(
  * süre değişir, sonra araçtakine döner. Okuma 3 sn'de bir, yalnızca ekran görünürken.
  */
 class OurBottomBar(
-    private val activity: Activity,
+    /** Launcher etkinliği ya da (başka uygulama öndeyken alt çubuk katmanı, [EmbeddedBarOverlay]) erişilebilirlik hizmeti. */
+    private val context: Context,
     /**
      * Telefon düğmesine dokunuş (ana ekran: telefon sayfası ya da paneli, bkz. HomeLauncherActivity.onPhoneButton); null ise
      * eski davranış (OEM telefon uygulaması). Uzun basış her durumda bağlı telefonun sesli asistanıdır.
@@ -62,7 +63,12 @@ class OurBottomBar(
     private val onPhoneTap: (() -> Unit)? = null,
 ) : LauncherWidget {
 
-    private val context: Context = activity
+    /**
+     * Çubuğu taşıyan etkinlik; katmanda (seçili uygulama öndeyken, [EmbeddedBarOverlay]) null. Katmanda ana ekran düğmesi
+     * launcher'a döner, uygulamalar düğmesi launcher'da tepsiyi açar ([EmbeddedApps.EXTRA_BAR_ACTION]).
+     */
+    private val activity: Activity? = context as? Activity
+    private val inOverlay: Boolean get() = activity == null
     private val io = LauncherIo.serial()
     private val main = Handler(Looper.getMainLooper())
     private var startup: LauncherStartup.Deferred? = null
@@ -222,7 +228,9 @@ class OurBottomBar(
     override fun onVisible() {
         bindClimate(readout)
         startup?.cancel()
-        startup = LauncherStartup.later { main.post(poll) }
+        main.removeCallbacks(poll)
+        // Katmanda launcher'ın ilk karesi beklenmez (launcher hiç çizilmemiş olabilir).
+        startup = if (inOverlay) { main.post(poll); null } else LauncherStartup.later { main.post(poll) }
     }
 
     override fun onHidden() {
@@ -286,11 +294,13 @@ class OurBottomBar(
 
     /** Uygulamayı varsayılan ekranda açar; kurulu değilse sessizce bir şey yapmaz (emülatör). */
     private fun leaveToSystemHome() {
+        // Katman: başka uygulama önde; ana ekran düğmesi launcher'a döner.
+        if (inOverlay) { MapLaunch.launchHome(context); return }
         // "Home tuşu: MapControl" seçiliyken zaten ana ekrandayız; aracın ana ekranına yalnız "Araç" seçiliyse gidilir.
         if (LauncherEdition.launcherModeOn(context) && HomeScreenPrefs.homeKeyMapControl(context)) return
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val target = context.packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo
-        if (target == null) { activity.moveTaskToBack(true); return }
+        if (target == null) { activity?.moveTaskToBack(true); return }
         if (target.packageName == context.packageName) return
         try {
             context.startActivity(home.setClassName(target.packageName, target.name))
@@ -313,7 +323,7 @@ class OurBottomBar(
 
     private fun openAndroidSettings() {
         try {
-            activity.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: ActivityNotFoundException) {
             // Ayarlar uygulaması yok: yapılacak bir şey yok.
         }
@@ -327,7 +337,9 @@ class OurBottomBar(
      * Uygulama tepsisi: kullanıcı uygulamaları ve eklenen sistem uygulamaları ([TrayApps]); ikonlar arka planda çözülür.
      * Dokununca uygulama açılır, eklenen uygulama uzun basışla tepsiden kalkar. Son hücre sistem uygulaması ekler.
      */
-    private fun showApps() {
+    fun showApps() {
+        // Katmanda pencere (Dialog) açılamaz: launcher öne gelir ve tepsiyi orada açar.
+        val activity = activity ?: run { MapLaunch.launchHome(context, EmbeddedApps.BAR_ACTION_APPS); return }
         if (appsDialog?.isShowing == true) return
         io.runSafely {
             val system = ProjectionTargetApps.loadSortedSystemRows(context)
@@ -355,6 +367,7 @@ class OurBottomBar(
 
     /** Tepsiye eklenebilecek sistem uygulamaları; seçilince tepsi yeni haliyle yeniden açılır. */
     private fun showAddApps(rows: List<ProjectionTargetApps.Row>, tray: Dialog) {
+        val activity = activity ?: return
         io.runSafely {
             val entries = rows.map { appEntry(it) }
             main.post {

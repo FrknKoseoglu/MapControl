@@ -179,7 +179,7 @@ class HomeLauncherActivity : Activity() {
         // Yönelim manifestte kilitli değil: dikey ekran (Jaecoo) dikey, diğer araçlar eskisi gibi yatay tutulur.
         requestedOrientation = if (VehicleProfile.active.portrait) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-        if (savedInstanceState == null) { consumeAppearanceExtra(intent); consumeEditExtra(intent); consumeDataCheckExtra(intent) }
+        if (savedInstanceState == null) { consumeAppearanceExtra(intent); consumeEditExtra(intent); consumeDataCheckExtra(intent); consumeBarAction(intent) }
         // Simge yönlendirmesi ayarların tam açılışına ulaşmaz; ekolayzer, kamera ve yolculuk kaydı bu servise bağlı.
         if (savedInstanceState == null) com.mapcontrol.service.BootReceiver.startServiceIfAutoStartEnabled(this)
         window.decorView.setBackgroundColor(LauncherTheme.GROUND)
@@ -282,6 +282,7 @@ class HomeLauncherActivity : Activity() {
         consumeAppearanceExtra(intent)
         consumeEditExtra(intent)
         consumeDataCheckExtra(intent)
+        consumeBarAction(intent)
         consumeShowCall(intent)
         PhonePrefs.applyShowAssistantExtra(this, intent)
         LauncherDemo.applyDriveMode(intent)
@@ -307,6 +308,23 @@ class HomeLauncherActivity : Activity() {
         window.decorView.post {
             if (isFinishing || isDestroyed) return@post
             dataCheckExtra = (dataCheckExtra ?: DataCheckSheet(this)).also { it.show() }
+        }
+    }
+
+    /**
+     * Seçili uygulamanın üstündeki alt çubuk katmanından ([EmbeddedBarOverlay]) gelen istek: uygulamalar düğmesi launcher'da tepsiyi,
+     * telefon düğmesi telefon sayfasını açar (katmanda pencere açılamaz). Launcher'da kendi çubuğumuz yoksa (Orijinal/Gizli) tepsi
+     * için geçici bir çubuk nesnesi kurulur; yalnız tepsi penceresi görünür.
+     */
+    private fun consumeBarAction(intent: android.content.Intent?) {
+        val action = intent?.getStringExtra(EmbeddedApps.EXTRA_BAR_ACTION) ?: return
+        intent.removeExtra(EmbeddedApps.EXTRA_BAR_ACTION)
+        window.decorView.post {
+            if (isFinishing || isDestroyed) return@post
+            when (action) {
+                EmbeddedApps.BAR_ACTION_APPS -> (ourBar ?: OurBottomBar(this, onPhoneTap = ::onPhoneButton)).showApps()
+                EmbeddedApps.BAR_ACTION_PHONE -> onPhoneButton()
+            }
         }
     }
 

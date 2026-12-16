@@ -21,7 +21,7 @@ import com.desaysv.ivi.vdb.event.id.carinfo.VDEventCarInfo;
 import com.mapcontrol.service.GlobalBackService;
 import com.mapcontrol.ui.theme.UiStyles;
 import com.mapcontrol.util.SuperModeAnimationBlocker;
-import com.mapcontrol.util.TrackModeScreenGuard;
+import com.mapcontrol.util.EseOverlayGuard;
 
 public class AssistTabBuilder {
     public interface AssistCallback {
@@ -155,9 +155,9 @@ public class AssistTabBuilder {
             if (settingKey.equals(SuperModeAnimationBlocker.PREF_KEY)) {
                 // Uzun basış: araç testi için gizleme yöntemini sırayla değiştirir.
                 card.setOnLongClickListener(v -> {
-                    int next = TrackModeScreenGuard.nextMethod(TrackModeScreenGuard.method(context));
-                    prefs.edit().putInt(TrackModeScreenGuard.PREF_METHOD, next).apply();
-                    android.widget.Toast.makeText(context, TrackModeScreenGuard.methodLabel(next),
+                    int next = EseOverlayGuard.nextMethod(EseOverlayGuard.method(context));
+                    prefs.edit().putInt(EseOverlayGuard.PREF_METHOD, next).apply();
+                    android.widget.Toast.makeText(context, EseOverlayGuard.methodLabel(next),
                             android.widget.Toast.LENGTH_SHORT).show();
                     statusViews[cardIndex].setText(getStatusText(settingKey, savedValues[cardIndex] == activeValue));
                     return true;
@@ -257,8 +257,11 @@ public class AssistTabBuilder {
                 }
 
                 if (settingKey.equals(SuperModeAnimationBlocker.PREF_KEY)) {
-                    // Araca hiçbir değer gönderilmez; yalnız erişilebilirlik hizmetinin okuduğu tercih.
+                    // Sürüş modu yazılmaz; tercih kaydedilir, ESE dinleyicisi (pist ekranı) başlatılır.
                     prefs.edit().putInt(settingKey, newValue).apply();
+                    if (newActive) {
+                        EseOverlayGuard.start(context);
+                    }
                     callback.onSettingChanged(settingKey, newValue);
                     savedValues[cardIndex] = newValue;
                     callback.log(logPrefix + (newActive ? ": otomatik kapatma açık" : ": OEM varsayılanı"));
@@ -347,7 +350,7 @@ public class AssistTabBuilder {
             case "childLockSetting": return context.getString(R.string.assist_status_child_lock);
             case SuperModeAnimationBlocker.PREF_KEY:
                 return context.getString(R.string.assist_status_super_mode_anim) + " · "
-                        + TrackModeScreenGuard.methodLabel(TrackModeScreenGuard.method(context));
+                        + EseOverlayGuard.methodLabel(EseOverlayGuard.method(context));
             default: return context.getString(R.string.assist_status_active);
         }
     }

@@ -46,6 +46,10 @@ public final class MapControlApplication extends Application {
         com.mapcontrol.util.ProcessExitLog.reportAsync(this);
         guardLauncherCrashLoop();
         com.mapcontrol.util.AccessibilityKeeper.watch(this);
+        // Super Mode pist ekranı (ESE) dinleyicisi; yalnız özellik açıksa.
+        if (com.mapcontrol.util.SuperModeAnimationBlocker.isEnabled(this)) {
+            com.mapcontrol.util.EseOverlayGuard.start(this);
+        }
         AppLocaleManager.applyStoredLocale(this);
         com.mapcontrol.launcher.HomeScreenPrefs.applyClimateScale(this);
         ClusterTrackRelay.install(this);

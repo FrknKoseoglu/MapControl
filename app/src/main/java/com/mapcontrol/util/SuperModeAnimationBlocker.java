@@ -88,7 +88,7 @@ public final class SuperModeAnimationBlocker {
         if (service == null || event == null || !isRelevantEvent(event.getEventType(), event.getPackageName())) {
             return;
         }
-        if (!isEnabled(service) || TrackModeScreenGuard.method(service) == TrackModeScreenGuard.METHOD_OBSERVE) {
+        if (!isEnabled(service)) {
             return;
         }
         long now = SystemClock.uptimeMillis();

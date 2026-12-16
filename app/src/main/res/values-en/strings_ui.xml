@@ -734,6 +734,8 @@
     <string name="climate_auto_title">Comfort automation</string>
     <string name="climate_auto_subtitle">When the vehicle thermometer reaches the outside temperature you set, seat heating, seat cooling and steering-wheel heating turn on automatically.</string>
     <string name="climate_auto_master">Run automation</string>
+    <string name="climate_auto_key_off_fan">Turn off fan with its key</string>
+    <string name="climate_auto_key_off_fan_desc">When defrost or A/C turned the climate on, switching that key off also turns the fan off</string>
     <string name="climate_auto_master_off">Off</string>
     <string name="climate_auto_master_on">On</string>
     <string name="climate_auto_status_disconnected">Vehicle thermometer is not connected</string>

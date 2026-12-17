@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.Gravity
 import android.view.View
@@ -37,6 +39,13 @@ internal object EmbeddedBarOverlay {
     private var root: View? = null
     private var bar: OurBottomBar? = null
     private var windowManager: WindowManager? = null
+    private val main = Handler(Looper.getMainLooper())
+    /**
+     * Gizleme kısa gecikmeyle: seçili uygulama açılırken araya giren pencere (açılış ekranı, launcher'ın kapanan penceresi)
+     * çubuğu kapatıp hemen yeniden açtırıyordu (öykünücü, 17 Aralık: shown → hidden → shown). Arada gösterme gelirse iptal edilir.
+     */
+    private val pendingHide = Runnable { hide() }
+    private const val HIDE_DELAY_MS = 250L
 
     /** Erişilebilirlik hizmetinden: `TYPE_WINDOW_STATE_CHANGED` (ana iş parçacığı). */
     @JvmStatic
@@ -49,8 +58,12 @@ internal object EmbeddedBarOverlay {
         // Seçim yoksa pencere listesine hiç bakılmaz (her pencere olayında Binder çağrısı olmasın).
         val appWindow = launcherMode && selected.isNotEmpty() && HomeKey.isAppWindow(service, windowId)
         when (EmbeddedBarPolicy.decide(name, service.packageName, appWindow, launcherMode, selected)) {
-            true -> show(service)
-            false -> hide()
+            true -> { main.removeCallbacks(pendingHide); show(service) }
+            // Launcher modu kapandıysa ya da seçim boşaldıysa beklemeden.
+            false -> if (!launcherMode || selected.isEmpty()) hide() else {
+                main.removeCallbacks(pendingHide)
+                main.postDelayed(pendingHide, HIDE_DELAY_MS)
+            }
             null -> Unit
         }
     }
@@ -58,6 +71,7 @@ internal object EmbeddedBarOverlay {
     /** Hizmet kapanırken ya da ayar kapatılınca. */
     @JvmStatic
     fun hide() {
+        main.removeCallbacks(pendingHide)
         val view = root ?: return
         bar?.onHidden()
         bar?.release()
@@ -114,6 +128,12 @@ internal object EmbeddedBarOverlay {
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.LEFT
             title = WINDOW_TITLE
+            // Android 11 varsayılanı pencereyi sistem çubuklarının içine sığdırır: katman gezinme çubuğunun ÜSTÜNE oturup uygulamanın
+            // alt şeridini örtüyordu (öykünücü, 17 Aralık: katman 624-672, çubuk 672-720). Tam çubuğun üstüne binsin.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                fitInsetsTypes = 0
+                fitInsetsSides = 0
+            }
         }
         try {
             wm.addView(view, params)

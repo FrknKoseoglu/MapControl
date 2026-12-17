@@ -155,6 +155,8 @@ internal object CarFeatures {
             edit.apply()
             Log.i(TAG, "config120+163 direksiyon ısıtma=$steer (elle=$steerHeatForced), config109=$drive, koltuk hafızası=$seat " +
                 "(config127=$seatConfig cs52=${probe?.joinToString(",", "[", "]")}) (deneme ${attempt + 1})")
+            com.mapcontrol.util.DiagJournal.event("SteerHeat", "config120=${c5?.let { (it[0] shr 1) and 1 }} " +
+                "bölge163=${c5?.takeIf { it.size >= 8 }?.let { it[6] and 255 }} karar=$steer elle=$steerHeatForced deneme=${attempt + 1}")
             com.mapcontrol.util.DiagJournal.event("SeatMemory", "destek=$seat config127=$seatConfig cs52=" +
                 probe?.joinToString(",", "[", "]") + " deneme=${attempt + 1}")
             if (steer != null && drive != null && seat != null) return

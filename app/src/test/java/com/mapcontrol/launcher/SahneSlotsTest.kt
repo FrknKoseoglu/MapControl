@@ -647,13 +647,13 @@ class SahneSlotsTest {
             assertEquals(true, CarFeatures.steerHeat)
             assertTrue(WidgetType.STEER_HEAT in SahneForm.offered(SahneSlotKind.STRIP, quad = true))
             assertTrue(SteerHeatLogic.offered(CarFeatures.steerHeat))
-            assertTrue(SahneSlots.configRemoved().isEmpty())
+            assertTrue(SahneForm.configRemoved().isEmpty())
         }
         // Elle açma kapatılınca araçtan okunan değer geri gelir.
         CarFeatures.steerHeat = false
         CarFeatures.steerHeatForced = false
         assertEquals(false, CarFeatures.steerHeat)
-        assertEquals(setOf(WidgetType.STEER_HEAT), SahneSlots.configRemoved())
+        assertEquals(setOf(WidgetType.STEER_HEAT), SahneForm.configRemoved())
     }
 
     @Test

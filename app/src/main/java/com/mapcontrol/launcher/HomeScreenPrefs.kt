@@ -194,6 +194,14 @@ object HomeScreenPrefs {
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_SEAT_CLIMATE_WAKE, on).apply()
     }
 
+    /**
+     * "Direksiyon ısıtma" (MapControl Ayarlar sekmesi): true = araçta var say (düğme ve kutucuk görünür), false = araç
+     * yapılandırmasına göre (varsayılan). Bkz. [CarFeatures.steerHeatForced].
+     */
+    @JvmStatic fun steerHeatForced(context: Context): Boolean = CarFeatures.loadSteerHeatForced(context)
+
+    @JvmStatic fun setSteerHeatForced(context: Context, on: Boolean) = CarFeatures.setSteerHeatForced(context, on)
+
     @JvmStatic fun climateWholeDegree(context: Context): Boolean =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_CLIMATE_WHOLE_DEGREE, false)
 
@@ -274,7 +282,7 @@ object HomeScreenPrefs {
     /** Launcher'ın kurulumda okuduğu tercihlerin özeti; farklıysa açık launcher yeniden kurulmalıdır. */
     @JvmStatic fun signature(context: Context): String {
         val gen = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getInt(KEY_LAYOUT_RESET_GEN, 0)
-        return "${themeIndex(context)}|${driveAccent(context)}|${bottomBarIndex(context)}|${autoDriveLayout(context)}|$gen|${VehicleProfile.compute(context).key}|${carVertical(context)}|${car3d(context)}|${CarModel.compute(context).key}|${model3d(context)}|${t7AirButtons(context)}|${NightBackground.get(context)}"
+        return "${themeIndex(context)}|${driveAccent(context)}|${bottomBarIndex(context)}|${autoDriveLayout(context)}|$gen|${VehicleProfile.compute(context).key}|${carVertical(context)}|${car3d(context)}|${CarModel.compute(context).key}|${model3d(context)}|${t7AirButtons(context)}|${NightBackground.get(context)}|${steerHeatForced(context)}"
     }
 
     /** Ana ekranı doğrudan düzenleme modunda açar. */

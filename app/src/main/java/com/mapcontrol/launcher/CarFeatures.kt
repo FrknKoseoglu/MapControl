@@ -52,14 +52,41 @@ internal object CarFeatures {
     private const val KEY_STEER = "steer_heat"      // -1 bilinmiyor, 0 yok, 1 var
     private const val KEY_DRIVE = "config109"       // -1 bilinmiyor
     private const val KEY_SEAT = "seat_memory"      // -1 bilinmiyor, 0 yok, 1 var
+    /** Kullanıcı Ayarlar'da "Direksiyon ısıtma var" dedi mi ([steerHeatForced]). */
+    const val KEY_STEER_FORCED = "steer_heat_forced"
     private const val BIND_WAIT_MS = 3_000L
     private const val BIND_STEP_MS = 100L
     private const val TRIES = 3
     private const val RETRY_GAP_MS = 5_000L
 
-    /** Direksiyon ısıtma (config 120 + ülke); null bilinmiyor. */
+    /** Araçtan okunan direksiyon ısıtma (config 120 + ülke); null bilinmiyor. */
     @Volatile
-    var steerHeat: Boolean? = null
+    private var detectedSteerHeat: Boolean? = null
+
+    /**
+     * Kullanıcı MapControl Ayarlar'da direksiyon ısıtmayı elle açtı mı. Bazı araçlarda (ör. Omoda 5 Pro) bu uygulamanın
+     * config okuması boş döner ya da yanlış "yok" der; o zaman düğme hiç görünmezdi. Açıkken okuma ne derse desin "var" sayılır.
+     */
+    @Volatile
+    var steerHeatForced: Boolean = false
+
+    /** Direksiyon ısıtma: kullanıcı elle açtıysa true, değilse araçtan okunan (null bilinmiyor). Atama okunan değeri yazar. */
+    var steerHeat: Boolean?
+        get() = if (steerHeatForced) true else detectedSteerHeat
+        set(value) { detectedSteerHeat = value }
+
+    /** Elle açma tercihini okur (init'ten önce de çağrılabilir; Ayarlar ekranı ve launcher aynı süreçtedir). */
+    fun loadSteerHeatForced(context: Context): Boolean {
+        val on = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_STEER_FORCED, false)
+        steerHeatForced = on
+        return on
+    }
+
+    /** Elle açma tercihini kaydeder ve hemen uygular; launcher bir sonraki öne gelişinde düzenini yeniden kurar. */
+    fun setSteerHeatForced(context: Context, on: Boolean) {
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_STEER_FORCED, on).apply()
+        steerHeatForced = on
+    }
 
     /** CarConfig 109 (sürüş modu listesi); null bilinmiyor. */
     @Volatile
@@ -86,6 +113,7 @@ internal object CarFeatures {
         // Widget yazmalarının servis bağlantısı yeniden denemesi için bağlam ([WidgetWriter.send]).
         WidgetWriter.attach(app)
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        steerHeatForced = prefs.getBoolean(KEY_STEER_FORCED, false)
         when (prefs.getInt(KEY_STEER, -1)) {
             0 -> steerHeat = false
             1 -> steerHeat = true
@@ -125,7 +153,7 @@ internal object CarFeatures {
             if (drive != null) { config109 = drive; edit.putInt(KEY_DRIVE, drive) }
             if (seat != null) { seatMemory = seat; edit.putInt(KEY_SEAT, if (seat) 1 else 0) }
             edit.apply()
-            Log.i(TAG, "config120+163 direksiyon ısıtma=$steer, config109=$drive, koltuk hafızası=$seat " +
+            Log.i(TAG, "config120+163 direksiyon ısıtma=$steer (elle=$steerHeatForced), config109=$drive, koltuk hafızası=$seat " +
                 "(config127=$seatConfig cs52=${probe?.joinToString(",", "[", "]")}) (deneme ${attempt + 1})")
             com.mapcontrol.util.DiagJournal.event("SeatMemory", "destek=$seat config127=$seatConfig cs52=" +
                 probe?.joinToString(",", "[", "]") + " deneme=${attempt + 1}")

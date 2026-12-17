@@ -23,6 +23,11 @@
     <string name="settings_boot_ui_title">Open the app on screen</string>
     <string name="settings_boot_ui_help_on">Show MapControl when the vehicle starts.</string>
     <string name="settings_boot_ui_help_off">Tap the app icon to open the screen.</string>
+    <string name="settings_steer_heat_title">Steering wheel heating</string>
+    <string name="settings_steer_heat_on">Present</string>
+    <string name="settings_steer_heat_auto">Automatic</string>
+    <string name="settings_steer_heat_help_on">The car is treated as having steering wheel heating: the button next to the driver seat and the steering heat tile appear on the home screen. Turn back to Automatic if your car has none.</string>
+    <string name="settings_steer_heat_help_off">Shown only if the car configuration reports steering wheel heating. Some cars (e.g. Omoda 5 Pro) cannot be read; choose Present there.</string>
     <string name="settings_floating_back_title">On-screen back button</string>
     <string name="settings_floating_back_desc">Tap to go back. Press and hold for shortcuts. Drag to move.</string>
     <string name="settings_floating_back_help_on">Show floating back button.</string>

@@ -92,6 +92,7 @@ public class SettingsTabBuilder {
         createDarkModeSection(grid);
         createBootServiceSection(grid);
         createBootUiSection(grid);
+        createSteerHeatSection(grid);
         createLanguageSection(grid);
         if (com.mapcontrol.net.IflytekLoopGuard.isAvailable(context)) {
             createIflytekLoopSection(createSettingsCard(settingsTabContent));
@@ -202,6 +203,23 @@ public class SettingsTabBuilder {
                 context.getString(R.string.settings_boot_service_help_off),
                 prefs.getBoolean(BootReceiver.KEY_BOOT_AUTO_START, true),
                 on -> prefs.edit().putBoolean(BootReceiver.KEY_BOOT_AUTO_START, on).apply());
+    }
+
+    /**
+     * Direksiyon ısıtma: araç yapılandırması (CarConfig 120) okunamayan ya da yanlış "yok" diyen araçlarda (ör. Omoda 5 Pro)
+     * kullanıcı elle "var" diyebilir. Açıkken ana ekrandaki sürücü koltuğu düğmesi ve direksiyon ısıtma kutucuğu görünür.
+     */
+    private void createSteerHeatSection(android.view.ViewGroup parent) {
+        UiStyles.addBinarySegmentedControl(context, parent,
+                context.getString(R.string.settings_steer_heat_title),
+                context.getString(R.string.settings_steer_heat_on), context.getString(R.string.settings_steer_heat_auto),
+                context.getString(R.string.settings_steer_heat_help_on),
+                context.getString(R.string.settings_steer_heat_help_off),
+                com.mapcontrol.launcher.HomeScreenPrefs.steerHeatForced(context),
+                on -> {
+                    com.mapcontrol.launcher.HomeScreenPrefs.setSteerHeatForced(context, on);
+                    callback.log("Direksiyon ısıtma elle açık: " + on);
+                });
     }
 
     private void createBootUiSection(android.view.ViewGroup parent) {

@@ -637,7 +637,24 @@ class SahneSlotsTest {
 
     // --- Direksiyon ısıtma (Tiggo 8, CarConfig 120) ve kayıtlı düzenlerin korunması (8 Kasım) ---
 
-    @org.junit.After fun clearCarFeatures() { CarFeatures.steerHeat = null }
+    @org.junit.After fun clearCarFeatures() { CarFeatures.steerHeat = null; CarFeatures.steerHeatForced = false }
+
+    @Test
+    fun steerHeatForcedInSettingsOverridesUnreadableOrNegativeConfig() {
+        CarFeatures.steerHeatForced = true
+        for (read in listOf(null, false, true)) {
+            CarFeatures.steerHeat = read
+            assertEquals(true, CarFeatures.steerHeat)
+            assertTrue(WidgetType.STEER_HEAT in SahneForm.offered(SahneSlotKind.STRIP, quad = true))
+            assertTrue(SteerHeatLogic.offered(CarFeatures.steerHeat))
+            assertTrue(SahneSlots.configRemoved().isEmpty())
+        }
+        // Elle açma kapatılınca araçtan okunan değer geri gelir.
+        CarFeatures.steerHeat = false
+        CarFeatures.steerHeatForced = false
+        assertEquals(false, CarFeatures.steerHeat)
+        assertEquals(setOf(WidgetType.STEER_HEAT), SahneSlots.configRemoved())
+    }
 
     @Test
     fun steerHeatIsOfferedOnlyWhenConfigAllows() {

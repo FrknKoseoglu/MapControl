@@ -31,6 +31,11 @@
     <string name="settings_boot_ui_title">Uygulamayı ekranda aç</string>
     <string name="settings_boot_ui_help_on">Araç açıldığında MapControl ekranı da açılır.</string>
     <string name="settings_boot_ui_help_off">Ekranı açmak için uygulama simgesine dokunun.</string>
+    <string name="settings_steer_heat_title">Direksiyon ısıtma</string>
+    <string name="settings_steer_heat_on">Var</string>
+    <string name="settings_steer_heat_auto">Otomatik</string>
+    <string name="settings_steer_heat_help_on">Araçta direksiyon ısıtma var sayılır: ana ekranda sürücü koltuğunun yanındaki düğme ve direksiyon ısıtma kutucuğu görünür. Aracınızda yoksa Otomatik\'e alın.</string>
+    <string name="settings_steer_heat_help_off">Yalnız araç yapılandırması direksiyon ısıtma var derse görünür. Bazı araçlarda (ör. Omoda 5 Pro) bu okunamıyor; orada Var\'ı seçin.</string>
 
     <string name="settings_floating_back_title">Ekrandaki geri tuşu</string>
     <string name="settings_floating_back_desc">Geri gitmek için dokunun. Kısayolları açmak için basılı tutun. Yerini değiştirmek için sürükleyin.</string>
